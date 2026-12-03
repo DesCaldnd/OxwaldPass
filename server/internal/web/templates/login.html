@@ -1,0 +1,109 @@
+{{define "content"}}
+<div class="col" style="align-items:center;text-align:center">
+  <svg style="width:68px;height:68px"><use href="#oxwald-logo"/></svg>
+  <h1 style="font-size:24px;font-weight:700;margin-top:14px;letter-spacing:-.3px">Вход в OxwaldPass</h1>
+  <p class="t-sub mt6">Один аккаунт для всей экосистемы Oxwald</p>
+</div>
+
+<div class="seg c2 mt20" role="tablist">
+  <button type="button" id="tab-pass" class="on" onclick="switchLoginTab('pass')">Пароль и Passkey</button>
+  <button type="button" id="tab-qr" onclick="switchLoginTab('qr')">Вход по QR</button>
+</div>
+
+{{if .Error}}
+<div class="alert error mt16" id="login-alert">{{.Error}}</div>
+{{else}}
+<div class="alert error mt16 hidden" id="login-alert"></div>
+{{end}}
+
+<div id="panel-pass" class="mt16">
+  <button type="button" class="btn primary block" id="btn-passkey" onclick="triggerPasskey()">
+    Войти с Passkey
+  </button>
+
+  <div class="divider-txt mt16">или паролем</div>
+
+  <form id="login-form" method="post" action="/pass/login" class="col gap12 mt12">
+    <input type="hidden" name="next" value="{{.Next}}">
+    <div>
+      <label class="field-label" for="identifier">Логин или email</label>
+      <input class="input" id="identifier" name="identifier" type="text" autocomplete="username" placeholder="alexey@oxwald.ru" value="{{.Identifier}}" required>
+    </div>
+    <div>
+      <label class="field-label" for="password">Пароль</label>
+      <input class="input" id="password" name="password" type="password" autocomplete="current-password" placeholder="Введите пароль" required>
+    </div>
+    <div id="totp-group">
+      <label class="field-label" for="totp_code">Код 2FA TOTP <span style="color:var(--text5)">(если включён)</span></label>
+      <input class="input mono" id="totp_code" name="totp_code" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="000 000" maxlength="10">
+    </div>
+    <button type="submit" class="btn neutral block mt6" id="btn-submit">Продолжить</button>
+  </form>
+</div>
+
+<div id="panel-qr" class="mt16 hidden" style="text-align:center">
+  <div class="card inset" style="padding:20px">
+    <div style="width:156px;height:156px;margin:0 auto;border-radius:16px;background:#F2F1F5;display:grid;place-items:center;color:#0F0C1D;font-weight:700" class="mono">
+      QR LOGIN
+    </div>
+    <p class="t-sub mt12">Откройте приложение <b style="color:var(--text)">OxwaldPass</b> на телефоне, отсканируйте QR-код и подтвердите число на экране.</p>
+    <div class="codebox mt12" style="justify-content:center">
+      <span class="t-sub">Number Matching:</span>
+      <span class="mono accent-text" style="font-size:20px;font-weight:700;letter-spacing:2px" id="qr-match-num">42</span>
+    </div>
+  </div>
+</div>
+
+<div class="row between mt20" style="font-size:13px;color:var(--text3)">
+  <span>Нет аккаунта?</span>
+  <a href="/pass/register">Регистрация →</a>
+</div>
+
+<script>
+function switchLoginTab(tab){
+  document.getElementById('tab-pass').classList.toggle('on', tab==='pass');
+  document.getElementById('tab-qr').classList.toggle('on', tab==='qr');
+  document.getElementById('panel-pass').classList.toggle('hidden', tab!=='pass');
+  document.getElementById('panel-qr').classList.toggle('hidden', tab!=='qr');
+}
+function showLoginError(msg){
+  var el = document.getElementById('login-alert');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+}
+function triggerPasskey(){
+  if (!window.PublicKeyCredential){
+    showLoginError('Passkey (WebAuthn) не поддерживается этим браузером. Используйте пароль.');
+    return;
+  }
+  showLoginError('Используйте клиент OxwaldPass или вход по паролю для завершения WebAuthn-сессии.');
+}
+document.getElementById('login-form').addEventListener('submit', async function(e){
+  e.preventDefault();
+  var btn = document.getElementById('btn-submit');
+  btn.disabled = true;
+  try {
+    var resp = await fetch('/pass/api/v1/auth/login', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        identifier: document.getElementById('identifier').value.trim(),
+        password: document.getElementById('password').value,
+        totp_code: document.getElementById('totp_code').value.trim()
+      })
+    });
+    var data = await resp.json();
+    if (!resp.ok){
+      showLoginError(data.message || data.error || 'Ошибка входа');
+      btn.disabled = false;
+      return;
+    }
+    var next = document.querySelector('input[name="next"]').value || '/pulse';
+    window.location.href = next;
+  } catch (err) {
+    showLoginError('Сетевая ошибка при входе');
+    btn.disabled = false;
+  }
+});
+</script>
+{{end}}

@@ -1,0 +1,341 @@
+{{define "base.html"}}<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{if .Title}}{{.Title}} · OxwaldPass{{else}}OxwaldPass{{end}}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0F0C1D;
+  --bgGlow:#1C1640;
+  --card:#1C1640;
+  --surface1:#17142A;
+  --surface2:#1F1B35;
+  --sheet:#1A1730;
+  --divider:#2A2542;
+  --track:#2C2745;
+  --outline:#4A4466;
+  --text:#F2F1F5;
+  --text2:#D6D4DE;
+  --text3:#A9A5BC;
+  --text4:#8A85A3;
+  --text5:#6E6A85;
+  --accent:#5EEAD4;
+  --accentStrong:#2DD4BF;
+  --accentLight:#A7F3E8;
+  --accentTint:#143533;
+  --accentTint2:#1B4440;
+  --onAccent:#06201C;
+  --violet:#A79BFF;
+  --violetTint:#2A2448;
+  --onViolet:#D6D0FF;
+  --amber:#FFB86B;
+  --amberTint:#3A2E1C;
+  --danger:#F87171;
+  --dangerTint:#3D1F23;
+  --ok:#3DD68C;
+  --okTint:#133429;
+  --r-card:18px;
+  --r-tile:14px;
+  --r-chip:999px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{min-height:100%}
+body{
+  font-family:"Onest",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  background:radial-gradient(110% 55% at 50% -12%,var(--bgGlow) 0%,var(--bg) 58%) fixed;
+  color:var(--text);
+  -webkit-font-smoothing:antialiased;
+  line-height:1.45;
+}
+a{color:var(--accent);text-decoration:none}
+a:hover{color:var(--accentLight)}
+.mono{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}
+
+/* Layouts */
+.auth-shell{
+  min-height:100vh;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  padding:28px 16px 40px;
+}
+.auth-card{
+  width:100%;
+  max-width:440px;
+  background:linear-gradient(180deg,rgba(28,22,64,.92) 0%,rgba(23,20,42,.96) 100%);
+  border:1px solid var(--divider);
+  border-radius:24px;
+  padding:28px 26px;
+  box-shadow:0 24px 64px -20px rgba(0,0,0,.65);
+}
+.auth-footer{
+  margin-top:18px;
+  font-size:12.5px;
+  color:var(--text4);
+  text-align:center;
+}
+
+.app-shell{
+  min-height:100vh;
+  display:grid;
+  grid-template-columns:248px minmax(0,1fr);
+}
+.sidebar{
+  background:rgba(15,12,29,.88);
+  border-right:1px solid var(--divider);
+  padding:22px 16px;
+  display:flex;
+  flex-direction:column;
+  gap:20px;
+}
+.brand{display:flex;align-items:center;gap:12px;padding:2px 6px}
+.brand svg{width:38px;height:38px;flex:none}
+.brand-name{font-size:18px;font-weight:700;letter-spacing:-.3px}
+.brand-sub{font-size:11.5px;color:var(--text4)}
+.side-nav{display:flex;flex-direction:column;gap:4px}
+.side-nav a{
+  display:flex;align-items:center;gap:10px;
+  padding:10px 12px;border-radius:12px;
+  color:var(--text3);font-size:14px;font-weight:500;
+  transition:background .15s,color .15s;
+}
+.side-nav a:hover{background:var(--surface2);color:var(--text)}
+.side-nav a.on{background:var(--accentTint);color:var(--accentLight);font-weight:600}
+.side-user{
+  margin-top:auto;
+  background:var(--surface1);
+  border:1px solid var(--divider);
+  border-radius:14px;
+  padding:12px;
+  display:flex;align-items:center;gap:10px;
+}
+.main-area{
+  padding:28px 32px 56px;
+  max-width:1180px;
+  width:100%;
+}
+.page-head{
+  display:flex;align-items:center;justify-content:space-between;
+  gap:16px;flex-wrap:wrap;margin-bottom:22px;
+}
+.page-head h1{font-size:26px;font-weight:700;letter-spacing:-.4px}
+.page-head p{font-size:13.5px;color:var(--text3);margin-top:2px}
+
+/* Components */
+.card{
+  background:var(--surface1);
+  border:1px solid var(--divider);
+  border-radius:var(--r-card);
+  padding:18px;
+}
+.card.glow{
+  background:linear-gradient(145deg,#1C1640 0%,#17142A 65%);
+}
+.card.accent{
+  background:linear-gradient(135deg,#17322F 0%,#1B1834 100%);
+  border-color:#21423F;
+}
+.card.inset{background:rgba(15,12,29,.45);border:1px solid var(--divider)}
+.grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.row{display:flex;align-items:center;gap:10px}
+.between{justify-content:space-between}
+.wrap{flex-wrap:wrap}
+.col{display:flex;flex-direction:column}
+.gap6{gap:6px}.gap8{gap:8px}.gap12{gap:12px}.gap16{gap:16px}
+.mt6{margin-top:6px}.mt8{margin-top:8px}.mt12{margin-top:12px}.mt16{margin-top:16px}.mt20{margin-top:20px}.mt24{margin-top:24px}
+
+.t-over{font-size:11px;color:var(--text4);text-transform:uppercase;letter-spacing:.8px;font-weight:600}
+.t-title{font-size:16px;font-weight:600}
+.t-sub{font-size:13px;color:var(--text3)}
+.t-big{font-size:26px;font-weight:700;letter-spacing:-.4px}
+.accent-text{color:var(--accent)}
+
+.avatar{
+  width:36px;height:36px;border-radius:50%;flex:none;
+  background:linear-gradient(135deg,#A79BFF,#5EEAD4);
+  color:#0F0C1D;font-weight:700;font-size:14px;
+  display:grid;place-items:center;
+}
+
+.pill{
+  display:inline-flex;align-items:center;gap:5px;
+  height:24px;padding:0 10px;border-radius:var(--r-chip);
+  font-size:11.5px;font-weight:600;
+  background:var(--accentTint);color:var(--accentLight);
+  white-space:nowrap;
+}
+.pill.amber{background:var(--amberTint);color:#FFD3A1}
+.pill.violet{background:var(--violetTint);color:var(--onViolet)}
+.pill.danger{background:var(--dangerTint);color:#FCA5A5}
+.pill.ok{background:var(--okTint);color:#86EFAC}
+.pill.neutral{background:var(--surface2);color:var(--text3)}
+
+.btn{
+  height:44px;padding:0 16px;border-radius:14px;
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  font-family:inherit;font-size:14.5px;font-weight:600;
+  border:1px solid transparent;cursor:pointer;
+  transition:filter .15s,background .15s,border-color .15s;
+}
+.btn:hover{filter:brightness(1.06)}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+.btn.block{width:100%}
+.btn.primary{background:var(--accent);color:var(--onAccent)}
+.btn.tonal{background:var(--accentTint);color:var(--accentLight);border-color:rgba(94,234,212,.22)}
+.btn.neutral{background:var(--surface2);color:var(--text);border-color:var(--divider)}
+.btn.ghost{background:transparent;color:var(--text3)}
+.btn.danger{background:var(--dangerTint);color:#FCA5A5;border-color:rgba(248,113,113,.25)}
+.btn.sm{height:34px;padding:0 12px;border-radius:10px;font-size:12.5px}
+
+label.field-label{display:block;font-size:12.5px;font-weight:500;color:var(--text3);margin-bottom:6px}
+input.input,select.input,textarea.input{
+  width:100%;height:44px;padding:0 14px;
+  border-radius:12px;background:var(--surface2);
+  border:1px solid var(--track);color:var(--text);
+  font-family:inherit;font-size:14.5px;outline:none;
+  transition:border-color .15s,box-shadow .15s;
+}
+textarea.input{height:auto;min-height:80px;padding:10px 14px;resize:vertical}
+input.input:focus,select.input:focus,textarea.input:focus{
+  border-color:var(--accent);
+  box-shadow:0 0 0 3px rgba(94,234,212,.14);
+}
+input.input::placeholder,textarea.input::placeholder{color:var(--text5)}
+.input.sm{height:34px;padding:0 10px;font-size:13px;border-radius:10px}
+
+.seg{display:grid;background:var(--surface2);border-radius:13px;padding:3px;gap:3px;border:1px solid var(--divider)}
+.seg.c2{grid-template-columns:1fr 1fr}
+.seg.c3{grid-template-columns:1fr 1fr 1fr}
+.seg button,.seg a{
+  height:36px;border-radius:10px;border:none;background:transparent;
+  color:var(--text3);font-family:inherit;font-size:13px;font-weight:500;
+  cursor:pointer;display:grid;place-items:center;
+}
+.seg button.on,.seg a.on{
+  background:var(--accentTint2);color:var(--accentLight);font-weight:600;
+  box-shadow:inset 0 0 0 1px rgba(94,234,212,.28);
+}
+
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{
+  height:34px;padding:0 14px;border-radius:var(--r-chip);
+  background:var(--surface2);border:1px solid var(--divider);
+  font-size:13px;color:var(--text2);font-weight:500;
+  display:inline-flex;align-items:center;gap:6px;
+}
+.chip.on{background:var(--accent);color:var(--onAccent);border-color:var(--accent);font-weight:600}
+
+.alert{
+  padding:12px 14px;border-radius:12px;font-size:13.5px;
+  border:1px solid var(--divider);background:var(--surface2);color:var(--text2);
+}
+.alert.error{background:var(--dangerTint);border-color:rgba(248,113,113,.35);color:#FECACA}
+.alert.ok{background:var(--okTint);border-color:rgba(61,214,140,.35);color:#A7F3D0}
+.alert.warn{background:var(--amberTint);border-color:rgba(255,184,107,.35);color:#FDE68A}
+
+.bar{height:8px;border-radius:999px;background:var(--track);overflow:hidden}
+.bar > i{display:block;height:100%;border-radius:999px;background:var(--accent)}
+
+.codebox{
+  background:var(--surface2);border:1px solid var(--divider);
+  border-radius:12px;padding:10px 14px;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+}
+.table-wrap{overflow-x:auto}
+table.tbl{width:100%;border-collapse:collapse;font-size:13.5px}
+table.tbl th{
+  text-align:left;padding:10px 12px;font-size:11px;text-transform:uppercase;
+  letter-spacing:.7px;color:var(--text4);border-bottom:1px solid var(--divider);
+}
+table.tbl td{padding:11px 12px;border-bottom:1px solid rgba(42,37,66,.65);vertical-align:middle}
+table.tbl tr:last-child td{border-bottom:none}
+
+.list{background:var(--surface1);border:1px solid var(--divider);border-radius:var(--r-card);overflow:hidden}
+.li{display:flex;align-items:center;gap:12px;padding:12px 15px;border-top:1px solid var(--divider)}
+.li:first-child{border-top:none}
+.li .grow{flex:1;min-width:0}
+
+.divider-txt{display:flex;align-items:center;gap:12px;font-size:12px;color:var(--text4)}
+.divider-txt::before,.divider-txt::after{content:"";flex:1;height:1px;background:var(--divider)}
+.hidden{display:none!important}
+
+@media (max-width:860px){
+  .app-shell{grid-template-columns:1fr}
+  .sidebar{border-right:none;border-bottom:1px solid var(--divider);padding:16px}
+  .side-nav{flex-direction:row;flex-wrap:wrap}
+  .side-user{display:none}
+  .main-area{padding:20px 16px 40px}
+  .grid-2,.grid-3{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="ox-lg-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#211A4A"/><stop offset="1" stop-color="#0E0B1E"/></linearGradient>
+    <radialGradient id="ox-lg-glow" gradientUnits="userSpaceOnUse" cx="256" cy="200" r="300"><stop offset="0" stop-color="#5EEAD4" stop-opacity=".18"/><stop offset="1" stop-color="#5EEAD4" stop-opacity="0"/></radialGradient>
+    <linearGradient id="ox-lg-ring" gradientUnits="userSpaceOnUse" x1="128" y1="384" x2="384" y2="128"><stop offset="0" stop-color="#A79BFF"/><stop offset="1" stop-color="#5B8CFF"/></linearGradient>
+    <linearGradient id="ox-lg-key" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7DF3E1"/><stop offset="1" stop-color="#2DD4BF"/></linearGradient>
+  </defs>
+  <symbol id="oxwald-logo" viewBox="0 0 512 512">
+    <rect width="512" height="512" rx="112" fill="url(#ox-lg-bg)"/>
+    <rect width="512" height="512" rx="112" fill="url(#ox-lg-glow)"/>
+    <path d="M382.06,233.77 A128,128 0 1,1 299.78,135.72" fill="none" stroke="url(#ox-lg-ring)" stroke-width="36" stroke-linecap="round"/>
+    <g fill="#D6D0FF"><circle cx="128" cy="256" r="9"/><circle cx="256" cy="384" r="9"/><circle cx="346.5" cy="346.5" r="9"/></g>
+    <circle cx="354.05" cy="173.72" r="20" fill="#5EEAD4"/>
+    <path fill="url(#ox-lg-key)" d="M256,206a32,32 0 0 1 17,59.1l9,49.9a8,8 0 0 1-7.9,9.4h-36.2a8,8 0 0 1-7.9-9.4l9-49.9A32,32 0 0 1 256,206Z"/>
+  </symbol>
+</svg>
+
+{{if eq .Layout "app"}}
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <svg><use href="#oxwald-logo"/></svg>
+      <div>
+        <div class="brand-name">OxwaldPass</div>
+        <div class="brand-sub mono">oxwald.ru/pass</div>
+      </div>
+    </div>
+    <nav class="side-nav">
+      <a href="/pulse" class="{{if eq .ActiveNav "pulse"}}on{{end}}">OxwaldPulse</a>
+      <a href="/pass/device" class="{{if eq .ActiveNav "device"}}on{{end}}">Устройство (Device)</a>
+      {{if and .User .User.IsOwner}}
+      <a href="/pass/admin" class="{{if eq .ActiveNav "admin"}}on{{end}}">Админка</a>
+      {{end}}
+      <a href="/pass/login">Сменить аккаунт</a>
+    </nav>
+    {{if .User}}
+    <div class="side-user">
+      <div class="avatar">{{initial .User.DisplayName .User.Username}}</div>
+      <div style="min-width:0;flex:1">
+        <div style="font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{if .User.DisplayName}}{{.User.DisplayName}}{{else}}{{.User.Username}}{{end}}</div>
+        <div class="t-sub mono" style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{.User.Email}}</div>
+      </div>
+      {{if .User.IsOwner}}<span class="pill amber">owner</span>{{end}}
+    </div>
+    {{end}}
+  </aside>
+  <main class="main-area">
+    {{block "content" .}}{{end}}
+  </main>
+</div>
+{{else}}
+<div class="auth-shell">
+  <div class="auth-card">
+    {{block "content" .}}{{end}}
+  </div>
+  <div class="auth-footer">
+    OxwaldPass · <span class="mono">oxwald.ru/pass</span> · <a href="/pulse">OxwaldPulse</a>
+  </div>
+</div>
+{{end}}
+</body>
+</html>
+{{end}}

@@ -1,0 +1,71 @@
+{{define "content"}}
+<div class="col" style="align-items:center;text-align:center">
+  <svg style="width:58px;height:58px"><use href="#oxwald-logo"/></svg>
+  <h1 style="font-size:23px;font-weight:700;margin-top:12px;letter-spacing:-.3px">Регистрация</h1>
+  <div class="mt8">
+    {{if eq .Mode "INVITE_ONLY"}}
+      <span class="pill">INVITE_ONLY · по приглашению</span>
+    {{else if eq .Mode "APPROVAL_QUEUE"}}
+      <span class="pill violet">APPROVAL_QUEUE · по заявке</span>
+    {{else}}
+      <span class="pill danger">CLOSED · регистрация закрыта</span>
+    {{end}}
+  </div>
+</div>
+
+{{if .Error}}
+<div class="alert error mt16">{{.Error}}</div>
+{{end}}
+{{if .Success}}
+<div class="alert ok mt16">{{.Success}}</div>
+{{end}}
+
+{{if eq .Mode "CLOSED"}}
+<div class="card inset mt20" style="text-align:center;padding:22px">
+  <div class="t-title">Регистрация временно закрыта</div>
+  <p class="t-sub mt8">Владелец сервера отключил создание новых аккаунтов. Обратитесь к администратору за приглашением.</p>
+  <a href="/pass/login" class="btn tonal block mt16">Вернуться ко входу</a>
+</div>
+{{else}}
+<form id="register-form" method="post" action="/pass/register" class="col gap12 mt16">
+  {{if eq .Mode "INVITE_ONLY"}}
+  <div>
+    <label class="field-label" for="invite_code">Код или токен приглашения</label>
+    <input class="input mono" id="invite_code" name="invite_code" type="text" placeholder="OXW-74K9" value="{{.InviteCode}}" required>
+  </div>
+  {{end}}
+
+  <div>
+    <label class="field-label" for="username">Логин (username)</label>
+    <input class="input" id="username" name="username" type="text" autocomplete="username" placeholder="alexey" value="{{.Username}}" required>
+  </div>
+  <div>
+    <label class="field-label" for="display_name">Отображаемое имя</label>
+    <input class="input" id="display_name" name="display_name" type="text" placeholder="Алексей" value="{{.DisplayName}}" required>
+  </div>
+  <div>
+    <label class="field-label" for="email">Email (обязательно)</label>
+    <input class="input" id="email" name="email" type="email" autocomplete="email" placeholder="alexey@oxwald.ru" value="{{.Email}}" required>
+  </div>
+  <div>
+    <label class="field-label" for="password">Пароль</label>
+    <input class="input" id="password" name="password" type="password" autocomplete="new-password" placeholder="Минимум 8 символов" required>
+  </div>
+
+  {{if eq .Mode "APPROVAL_QUEUE"}}
+  <div>
+    <label class="field-label" for="note">Комментарий для владельца</label>
+    <textarea class="input" id="note" name="note" placeholder="Кто вы и для каких приложений нужен доступ?">{{.Note}}</textarea>
+  </div>
+  <button type="submit" class="btn primary block mt6">Отправить заявку</button>
+  {{else}}
+  <button type="submit" class="btn primary block mt6">Создать аккаунт</button>
+  {{end}}
+</form>
+{{end}}
+
+<div class="row between mt20" style="font-size:13px;color:var(--text3)">
+  <span>Уже есть аккаунт?</span>
+  <a href="/pass/login">Войти →</a>
+</div>
+{{end}}

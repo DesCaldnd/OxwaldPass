@@ -1,0 +1,60 @@
+{{define "content"}}
+<div class="col" style="align-items:center;text-align:center">
+  <svg style="width:58px;height:58px"><use href="#oxwald-logo"/></svg>
+  <h1 style="font-size:23px;font-weight:700;margin-top:12px;letter-spacing:-.3px">Подтверждение устройства</h1>
+  <p class="t-sub mt6">RFC 8628 Device Authorization Flow</p>
+</div>
+
+{{if .Error}}
+<div class="alert error mt16">{{.Error}}</div>
+{{end}}
+{{if .Success}}
+<div class="alert ok mt16">{{.Success}}</div>
+{{end}}
+
+{{if .Device}}
+<div class="card inset mt16">
+  <div class="row between">
+    <div>
+      <div class="t-title">{{.Device.AppName}}</div>
+      <div class="t-sub mono" style="font-size:12px">{{.Device.ClientID}}</div>
+    </div>
+    {{if eq .Device.AppTier "ECOSYSTEM"}}
+      <span class="pill">ECOSYSTEM</span>
+    {{else}}
+      <span class="pill amber">EXTERNAL</span>
+    {{end}}
+  </div>
+  <div class="codebox mt12" style="justify-content:center">
+    <span class="mono accent-text" style="font-size:22px;font-weight:700;letter-spacing:2px">{{.Device.UserCode}}</span>
+  </div>
+  {{if .Device.Scopes}}
+  <p class="t-over mt12" style="margin-bottom:6px">Запрашиваемые скоупы</p>
+  <div class="chips">
+    {{range .Device.Scopes}}
+    <span class="pill neutral mono">{{.Name}}</span>
+    {{end}}
+  </div>
+  {{end}}
+</div>
+
+<form method="post" action="/pass/device" class="col gap8 mt16">
+  <input type="hidden" name="user_code" value="{{.Device.UserCode}}">
+  <button type="submit" name="decision" value="approve" class="btn primary block">Подтвердить устройство</button>
+  <button type="submit" name="decision" value="deny" class="btn danger block">Отклонить</button>
+</form>
+{{else}}
+<form method="get" action="/pass/device" class="col gap12 mt20">
+  <div>
+    <label class="field-label" for="user_code">Введите код с экрана устройства</label>
+    <input class="input mono" id="user_code" name="user_code" type="text" placeholder="WDJB-MJHT" value="{{.UserCode}}" style="text-align:center;font-size:20px;letter-spacing:3px;text-transform:uppercase" maxlength="12" required>
+  </div>
+  <button type="submit" class="btn primary block">Продолжить</button>
+</form>
+{{end}}
+
+<div class="row between mt20" style="font-size:13px;color:var(--text3)">
+  <a href="/pulse">← В OxwaldPulse</a>
+  <span class="mono">oxwald.ru/pass/device</span>
+</div>
+{{end}}
