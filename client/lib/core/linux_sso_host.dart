@@ -78,11 +78,11 @@ class LinuxSsoHost {
       return null;
     } finally {
       if (!started) {
-        if (socket != null) {
-          await socket.close();
-          await endpoint.delete();
+        try {
+          if (socket != null) await _closeSocket(socket, endpoint);
+        } finally {
+          await lock.close();
         }
-        await lock.close();
       }
     }
   }
@@ -120,9 +120,10 @@ class LinuxSsoHost {
         await _reply(peer, {'error': 'invalid_request'});
         return;
       }
-      final code = await request(
-        ingress,
-      ).timeout(const Duration(seconds: 115), onTimeout: () => null);
+      // The callback can return a Future<String> even though denial is nullable.
+      final code = await request(ingress)
+          .then<String?>((code) => code)
+          .timeout(const Duration(seconds: 115), onTimeout: () => null);
       await _reply(
         peer,
         code == null
@@ -173,10 +174,18 @@ class LinuxSsoHost {
       peer.destroy();
     }
     try {
-      await _server.close();
-      await File(_path).delete();
+      await _closeSocket(_server, File(_path));
     } finally {
       await _lock.close();
+    }
+  }
+
+  static Future<void> _closeSocket(ServerSocket server, File endpoint) async {
+    await server.close();
+    try {
+      await endpoint.delete();
+    } on PathNotFoundException {
+      // The Dart runtime already unlinked the Unix socket when closing it.
     }
   }
 }
