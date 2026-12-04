@@ -16,6 +16,7 @@ class UpdateController extends ChangeNotifier {
   bool checking = false;
   bool installing = false;
   bool installerOpened = false;
+  bool awaitingInstallPermission = false;
   double progress = 0;
   bool _disposed = false;
 
@@ -29,7 +30,12 @@ class UpdateController extends ChangeNotifier {
     _publish();
     try {
       installedVersion ??= await _installedVersion();
-      available = await _updater.checkForUpdate(installedVersion!);
+      final update = await _updater.checkForUpdate(installedVersion!);
+      if (available?.version != update?.version ||
+          available?.assetName != update?.assetName) {
+        awaitingInstallPermission = false;
+      }
+      available = update;
     } on UpdateException catch (failure) {
       error = failure.message;
     } on Exception {
@@ -57,15 +63,19 @@ class UpdateController extends ChangeNotifier {
         },
       );
       installerOpened = true;
+      awaitingInstallPermission = false;
     } on UpdateException catch (failure) {
+      awaitingInstallPermission = false;
       error = failure.message;
     } on PlatformException catch (failure) {
+      awaitingInstallPermission = failure.code == 'install_permission_required';
       error = switch (failure.code) {
         'install_permission_required' =>
-          'Разрешите OxwaldPass устанавливать приложения в настройках Android и повторите попытку.',
+          'Разрешите установку из OxwaldPass в настройках Android, затем нажмите «Продолжить установку».',
         _ => 'Не удалось открыть установщик. Попробуйте ещё раз.',
       };
     } on Exception {
+      awaitingInstallPermission = false;
       error =
           'Не удалось загрузить или открыть обновление. Попробуйте ещё раз.';
     } finally {
@@ -263,6 +273,8 @@ class _ReleaseCard extends StatelessWidget {
           OxwaldButton(
             label: controller.installerOpened
                 ? 'Открыть установщик снова'
+                : controller.awaitingInstallPermission
+                ? 'Продолжить установку'
                 : 'Обновить',
             icon: Icons.download_rounded,
             isLoading: controller.installing,

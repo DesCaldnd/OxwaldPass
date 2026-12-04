@@ -125,7 +125,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="v$RELEASE_VERSION"
-          current=$(git ls-remote --refs origin "refs/tags/$tag" | cut -f1)
+          current=$(git -C "$GITHUB_WORKSPACE" ls-remote --refs origin "refs/tags/$tag" | cut -f1)
           if [[ -z "$current" ]]; then
             gh api "repos/$GITHUB_REPOSITORY/git/refs" \
               -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" >/dev/null

@@ -38,8 +38,12 @@ class PassHubCatalog implements HubCatalog {
       ListAppsRequest(tierFilter: AppTier.APP_TIER_ECOSYSTEM),
       options: _api.grpcOptions,
     );
+    final companions = response.apps.where(
+      (app) =>
+          app.appId != 'oxwald-pass' && app.androidPackage != 'ru.oxwald.pass',
+    );
     return Future.wait(
-      response.apps.map((app) async {
+      companions.map((app) async {
         final supported = app.platforms.contains(_platform);
         return (
           manifest: app,
