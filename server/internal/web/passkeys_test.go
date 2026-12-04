@@ -12,6 +12,7 @@ import (
 type passkeyWebFake struct {
 	*fakeBackend
 	registered bool
+	revoked    bool
 }
 
 func (*passkeyWebFake) AndroidPasskeyFingerprint() string { return "11:22:33" }
@@ -42,6 +43,24 @@ func (f *passkeyWebFake) FinishPasskeyRegistration(_ context.Context, actor User
 		return ErrInvalidInput
 	}
 	f.registered = true
+	return nil
+}
+
+func (f *passkeyWebFake) ListPasskeys(_ context.Context, actor User) ([]PasskeySummary, error) {
+	if actor.ID != "user-member" {
+		return nil, ErrUnauthorized
+	}
+	if f.revoked {
+		return []PasskeySummary{}, nil
+	}
+	return []PasskeySummary{{ID: "record-id", Name: "Laptop"}}, nil
+}
+
+func (f *passkeyWebFake) RevokePasskey(_ context.Context, actor User, id, password, code string) error {
+	if actor.ID != "user-member" || id != "record-id" || password != "correct-password" || code != "123456" {
+		return ErrUnauthorized
+	}
+	f.revoked = true
 	return nil
 }
 
@@ -95,6 +114,28 @@ func TestPasskeyWebRoutes(t *testing.T) {
 	reg = call(http.MethodPost, passkey+"register/finish", `{"session_id":"register-id","name":"Laptop","credential":{"id":"new-key"}}`, "member-token")
 	if reg.Code != http.StatusCreated || !backend.registered {
 		t.Fatalf("authenticated enrollment finish: %d %s", reg.Code, reg.Body)
+	}
+	keysPath := strings.TrimSuffix(passkey, "/")
+	list := call(http.MethodGet, keysPath, "", "")
+	if list.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous list status: %d", list.Code)
+	}
+	list = call(http.MethodGet, keysPath, "", "member-token")
+	if list.Code != http.StatusOK || list.Header().Get("Cache-Control") != "no-store" || !strings.Contains(list.Body.String(), `"id":"record-id"`) {
+		t.Fatalf("own keys: %d %s", list.Code, list.Body)
+	}
+	deletePath := passkey + "record-id"
+	revoke := call(http.MethodDelete, deletePath, input, "")
+	if revoke.Code != http.StatusUnauthorized || backend.revoked {
+		t.Fatalf("anonymous revocation status: %d", revoke.Code)
+	}
+	revoke = call(http.MethodDelete, deletePath, input, "member-token")
+	if revoke.Code != http.StatusNoContent || !backend.revoked {
+		t.Fatalf("authenticated revocation: %d %s", revoke.Code, revoke.Body)
+	}
+	list = call(http.MethodGet, keysPath, "", "member-token")
+	if list.Code != http.StatusOK || strings.TrimSpace(list.Body.String()) != `{"passkeys":[]}` {
+		t.Fatalf("empty list following revoke: %d %s", list.Code, list.Body)
 	}
 }
 

@@ -97,6 +97,8 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /pass/api/v1/auth/passkeys/login/finish", h.handlePasskeyLoginFinish)
 	mux.HandleFunc("POST /pass/api/v1/auth/passkeys/register/start", h.handlePasskeyRegistrationBegin)
 	mux.HandleFunc("POST /pass/api/v1/auth/passkeys/register/finish", h.handlePasskeyRegistrationFinish)
+	mux.HandleFunc("GET /pass/api/v1/auth/passkeys", h.handlePasskeyList)
+	mux.HandleFunc("DELETE /pass/api/v1/auth/passkeys/{id}", h.handlePasskeyRevoke)
 	mux.HandleFunc("GET /.well-known/assetlinks.json", h.handleDigitalAssetLinks)
 	mux.HandleFunc("GET /pass/security", h.handleSecurityPage)
 	mux.HandleFunc("GET /pass/assets/passkeys.js", h.handlePasskeyScript)

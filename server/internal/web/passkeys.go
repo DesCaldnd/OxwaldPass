@@ -5,11 +5,19 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"time"
 )
 
 type PasskeyCeremony struct {
 	SessionID string `json:"session_id"`
 	PublicKey any    `json:"publicKey"`
+}
+
+type PasskeySummary struct {
+	ID         string     `json:"id"`
+	Name       string     `json:"name"`
+	CreatedAt  time.Time  `json:"created_at"`
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
 }
 
 type PasskeyBackend interface {
@@ -18,6 +26,8 @@ type PasskeyBackend interface {
 	FinishPasskeyLogin(ctx context.Context, identifier, session, ip, userAgent string, credential json.RawMessage) (*TokenPair, error)
 	BeginPasskeyRegistration(ctx context.Context, actor User, password, totp string) (*PasskeyCeremony, error)
 	FinishPasskeyRegistration(ctx context.Context, actor User, session, name string, credential json.RawMessage) error
+	ListPasskeys(ctx context.Context, actor User) ([]PasskeySummary, error)
+	RevokePasskey(ctx context.Context, actor User, id, password, totp string) error
 }
 
 func (h *Handler) passkeyBackend(w http.ResponseWriter) PasskeyBackend {
@@ -121,6 +131,47 @@ func (h *Handler) handlePasskeyRegistrationFinish(w http.ResponseWriter, r *http
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]bool{"registered": true})
+}
+
+func (h *Handler) handlePasskeyList(w http.ResponseWriter, r *http.Request) {
+	backend := h.passkeyBackend(w)
+	if backend == nil {
+		return
+	}
+	user, _, ok := h.requireAuthJSON(w, r)
+	if !ok {
+		return
+	}
+	keys, err := backend.ListPasskeys(r.Context(), *user)
+	if err != nil {
+		writeMappedError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string][]PasskeySummary{"passkeys": keys})
+}
+
+func (h *Handler) handlePasskeyRevoke(w http.ResponseWriter, r *http.Request) {
+	backend := h.passkeyBackend(w)
+	if backend == nil {
+		return
+	}
+	user, _, ok := h.requireAuthJSON(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Password string `json:"password"`
+		TOTP     string `json:"totp_code"`
+	}
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeMappedError(w, err)
+		return
+	}
+	if err := backend.RevokePasskey(r.Context(), *user, r.PathValue("id"), req.Password, req.TOTP); err != nil {
+		writeMappedError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *Handler) handleDigitalAssetLinks(w http.ResponseWriter, r *http.Request) {
