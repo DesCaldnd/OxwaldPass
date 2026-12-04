@@ -107,8 +107,9 @@ jobs:
         shell: bash
         working-directory: ${{ runner.temp }}/oxwald-artifacts
         run: |
-          sha256sum OxwaldPass-android.apk OxwaldPass-windows-x64.exe OxwaldPass-macos.dmg > SHA256SUMS
-          sha256sum --check SHA256SUMS
+          for asset in OxwaldPass-android.apk OxwaldPass-windows-x64.exe OxwaldPass-macos.dmg; do
+            test -s "$asset"
+          done
       - name: Install GitHub CLI if needed
         shell: bash
         run: |
@@ -125,11 +126,33 @@ jobs:
       - name: Build and publish the server image
         shell: bash
         run: |
+          stable_version='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          if [[ ! "$RELEASE_VERSION" =~ $stable_version || ! "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo '::error::Invalid stable release version or commit SHA.'
+            exit 1
+          fi
+
+          metadata=$(mktemp "$RUNNER_TEMP/oxwald-image.XXXXXX")
+          trap 'rm -f -- "$metadata"' EXIT
           docker buildx build --platform linux/amd64 --push \
+            --metadata-file "$metadata" \
             --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --label "org.opencontainers.image.version=$RELEASE_VERSION" \
             --tag "$IMAGE:$RELEASE_VERSION" server
+          if ! digest=$(jq -er '."containerimage.digest" | strings | select(test("^sha256:[0-9a-f]{64}$"))' "$metadata"); then
+            echo '::error::Buildx did not report a valid published image digest.'
+            exit 1
+          fi
+          jq -n --arg version "$RELEASE_VERSION" --arg revision "$GITHUB_SHA" --arg digest "$digest" \
+            '{version: $version, revision: $revision, digest: $digest}' \
+            > "$RUNNER_TEMP/oxwald-artifacts/server-image.json"
+      - name: Generate release checksums
+        shell: bash
+        working-directory: ${{ runner.temp }}/oxwald-artifacts
+        run: |
+          sha256sum OxwaldPass-android.apk OxwaldPass-windows-x64.exe OxwaldPass-macos.dmg server-image.json > SHA256SUMS
+          sha256sum --check SHA256SUMS
       - name: Publish release after all builds succeed
         shell: bash
         working-directory: ${{ runner.temp }}/oxwald-artifacts
@@ -159,5 +182,5 @@ jobs:
               --verify-tag --draft --generate-notes
           fi
           gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber \
-            OxwaldPass-android.apk OxwaldPass-windows-x64.exe OxwaldPass-macos.dmg SHA256SUMS
+            OxwaldPass-android.apk OxwaldPass-windows-x64.exe OxwaldPass-macos.dmg server-image.json SHA256SUMS
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
