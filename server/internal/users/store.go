@@ -75,15 +75,15 @@ func (s *PGStore) GetByID(ctx context.Context, userID string) (*User, error) {
 
 	const q = `
 		SELECT id::text, username::text, display_name, email::text, email_verified_at,
-		       avatar_url, is_owner, theme_mode, accent_override_hex, disabled_at, created_at
+		       avatar_url, is_owner, appearance_mode, accent_override_hex, disabled_at, created_at
 		FROM users
 		WHERE id = $1::uuid
 	`
 
 	var (
-		u         User
-		themeMode string
-		accentHex string
+		u              User
+		appearanceMode string
+		accentHex      string
 	)
 	err := s.pool.QueryRow(ctx, q, userID).Scan(
 		&u.ID,
@@ -93,7 +93,7 @@ func (s *PGStore) GetByID(ctx context.Context, userID string) (*User, error) {
 		&u.EmailVerifiedAt,
 		&u.AvatarURL,
 		&u.IsOwner,
-		&themeMode,
+		&appearanceMode,
 		&accentHex,
 		&u.DisabledAt,
 		&u.CreatedAt,
@@ -107,7 +107,7 @@ func (s *PGStore) GetByID(ctx context.Context, userID string) (*User, error) {
 
 	u.Theme = ThemePreferences{
 		AccentHex: accentHex,
-		ThemeMode: dbThemeModeToProto(themeMode),
+		ThemeMode: appearanceModeToProto(appearanceMode),
 	}
 	u.UpdatedAt = u.CreatedAt
 	return &u, nil
@@ -127,38 +127,40 @@ func (s *PGStore) UpdateProfile(ctx context.Context, userID string, in UpdatePro
 		return nil, ErrDisabled
 	}
 
-	displayName := existing.DisplayName
-	if in.DisplayName != nil {
-		displayName = *in.DisplayName
-	}
-	avatarURL := existing.AvatarURL
-	if in.AvatarURL != nil {
-		avatarURL = *in.AvatarURL
-	}
-	accentHex := existing.Theme.AccentHex
-	dbThemeMode := protoThemeToDB(existing.Theme.ThemeMode, accentHex)
+	var accentHex *string
+	var appearanceMode string
 	if in.Theme != nil {
-		accentHex = in.Theme.AccentHex
-		dbThemeMode = protoThemeToDB(in.Theme.ThemeMode, accentHex)
+		accentHex = &in.Theme.AccentHex
+		switch in.Theme.ThemeMode {
+		case idv1.ThemeMode_THEME_MODE_SYSTEM:
+			appearanceMode = "SYSTEM"
+		case idv1.ThemeMode_THEME_MODE_LIGHT:
+			appearanceMode = "LIGHT"
+		case idv1.ThemeMode_THEME_MODE_DARK:
+			appearanceMode = "DARK"
+		}
 	}
 
 	const q = `
 		UPDATE users
-		SET display_name = $2,
-		    avatar_url = $3,
-		    theme_mode = $4,
-		    accent_override_hex = $5
+		SET display_name = COALESCE($2, display_name),
+		    avatar_url = COALESCE($3, avatar_url),
+		    theme_mode = CASE WHEN $4::text IS NULL THEN theme_mode
+		                      WHEN $4 = '' THEN 'PER_APP'
+		                      ELSE 'UNIFIED_ACCENT' END,
+		    accent_override_hex = COALESCE($4, accent_override_hex),
+		    appearance_mode = COALESCE(NULLIF($5, ''), appearance_mode)
 		WHERE id = $1::uuid AND disabled_at IS NULL
 		RETURNING id::text, username::text, display_name, email::text, email_verified_at,
-		          avatar_url, is_owner, theme_mode, accent_override_hex, disabled_at, created_at
+		          avatar_url, is_owner, appearance_mode, accent_override_hex, disabled_at, created_at
 	`
 
 	var (
-		u             User
-		outThemeMode  string
-		outAccentHex  string
+		u                 User
+		outAppearanceMode string
+		outAccentHex      string
 	)
-	err = s.pool.QueryRow(ctx, q, userID, displayName, avatarURL, dbThemeMode, accentHex).Scan(
+	err = s.pool.QueryRow(ctx, q, userID, in.DisplayName, in.AvatarURL, accentHex, appearanceMode).Scan(
 		&u.ID,
 		&u.Username,
 		&u.DisplayName,
@@ -166,7 +168,7 @@ func (s *PGStore) UpdateProfile(ctx context.Context, userID string, in UpdatePro
 		&u.EmailVerifiedAt,
 		&u.AvatarURL,
 		&u.IsOwner,
-		&outThemeMode,
+		&outAppearanceMode,
 		&outAccentHex,
 		&u.DisabledAt,
 		&u.CreatedAt,
@@ -184,12 +186,9 @@ func (s *PGStore) UpdateProfile(ctx context.Context, userID string, in UpdatePro
 	}
 	u.Theme = ThemePreferences{
 		AccentHex: outAccentHex,
-		ThemeMode: dbThemeModeToProto(outThemeMode),
+		ThemeMode: appearanceModeToProto(outAppearanceMode),
 	}
 	if in.Theme != nil {
-		if in.Theme.ThemeMode != idv1.ThemeMode_THEME_MODE_UNSPECIFIED {
-			u.Theme.ThemeMode = in.Theme.ThemeMode
-		}
 		u.Theme.HighContrast = in.Theme.HighContrast
 		u.Theme.ReducedMotion = in.Theme.ReducedMotion
 	}
@@ -197,18 +196,13 @@ func (s *PGStore) UpdateProfile(ctx context.Context, userID string, in UpdatePro
 	return &u, nil
 }
 
-func dbThemeModeToProto(dbMode string) idv1.ThemeMode {
-	switch dbMode {
-	case "UNIFIED_ACCENT", "PER_APP":
-		return idv1.ThemeMode_THEME_MODE_SYSTEM
+func appearanceModeToProto(mode string) idv1.ThemeMode {
+	switch mode {
+	case "LIGHT":
+		return idv1.ThemeMode_THEME_MODE_LIGHT
+	case "DARK":
+		return idv1.ThemeMode_THEME_MODE_DARK
 	default:
 		return idv1.ThemeMode_THEME_MODE_SYSTEM
 	}
-}
-
-func protoThemeToDB(_ idv1.ThemeMode, accentHex string) string {
-	if accentHex != "" {
-		return "UNIFIED_ACCENT"
-	}
-	return "PER_APP"
 }
