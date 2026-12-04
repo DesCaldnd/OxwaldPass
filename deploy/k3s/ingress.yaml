@@ -1,0 +1,112 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: oxwaldpass
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+    traefik.ingress.kubernetes.io/router.tls: 'true'
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [oxwald.ru]
+  rules:
+    - host: oxwald.ru
+      http:
+        paths:
+          - path: /.well-known/assetlinks.json
+            pathType: Exact
+            backend:
+              service:
+                name: oxwaldpass
+                port:
+                  name: h2c
+          - path: /pass
+            pathType: Exact
+            backend:
+              service:
+                name: oxwaldpass
+                port:
+                  name: h2c
+          - path: /pass/
+            pathType: Prefix
+            backend:
+              service:
+                name: oxwaldpass
+                port:
+                  name: h2c
+          - path: /pulse
+            pathType: Exact
+            backend:
+              service:
+                name: oxwaldpass
+                port:
+                  name: h2c
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: oxwaldpass-grpc
+spec:
+  entryPoints: [websecure]
+  routes:
+    # gRPC service names are dotted and Kubernetes Prefix can match only whole
+    # path segments. Traefik's CRD applies literal prefixes.
+    - match: >-
+        Host(`oxwald.ru`) &&
+        (PathPrefix(`/oxwald.id.v1.`) ||
+        PathPrefix(`/oxwald.pulse.v1.`) ||
+        PathPrefix(`/oxwald.ecosystem.v1.`))
+      kind: Rule
+      services:
+        - name: oxwaldpass
+          port: h2c
+          scheme: h2c
+  tls: {}
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: ntfy-root-health
+spec:
+  replacePathRegex:
+    regex: '^/ntfy/?$'
+    replacement: /ntfy/v1/health
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: ntfy-strip-prefix
+spec:
+  stripPrefix:
+    prefixes: [/ntfy]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ntfy
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
+    traefik.ingress.kubernetes.io/router.tls: 'true'
+    traefik.ingress.kubernetes.io/router.middlewares: oxwaldpass-ntfy-root-health@kubernetescrd,oxwaldpass-ntfy-strip-prefix@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [oxwald.ru]
+  rules:
+    - host: oxwald.ru
+      http:
+        paths:
+          - path: /ntfy
+            pathType: Exact
+            backend:
+              service:
+                name: ntfy
+                port:
+                  name: http
+          - path: /ntfy/
+            pathType: Prefix
+            backend:
+              service:
+                name: ntfy
+                port:
+                  name: http

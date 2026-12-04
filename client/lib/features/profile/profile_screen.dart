@@ -1,0 +1,272 @@
+import 'package:flutter/material.dart';
+import 'package:oxwald_design/oxwald_design.dart';
+import 'package:oxwald_proto/oxwald_proto.dart' as proto;
+
+import '../../core/pass_api.dart';
+import 'groups_panel.dart';
+import 'totp_panel.dart';
+import 'vault_panel.dart';
+
+class ProfileScreen extends StatefulWidget {
+  const ProfileScreen({
+    super.key,
+    required this.api,
+    required this.session,
+    required this.onOpenUpdates,
+    this.onOpenAdmin,
+    this.onThemeChanged,
+  });
+
+  final PassApi api;
+  final PassSession session;
+  final VoidCallback onOpenUpdates;
+  final VoidCallback? onOpenAdmin;
+  final ValueChanged<proto.ThemeMode>? onThemeChanged;
+
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  late final _users = proto.UserServiceClient(widget.api.grpcChannel);
+  late Future<proto.UserProfile> _profile;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _profile = _loadProfile();
+  }
+
+  Future<proto.UserProfile> _loadProfile() async {
+    final response = await _users.getMyProfile(
+      proto.GetMyProfileRequest(),
+      options: widget.api.grpcOptions,
+    );
+    return response.profile;
+  }
+
+  Future<void> _update(proto.UpdateMyProfileRequest request) async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      final response = await _users.updateMyProfile(
+        request,
+        options: widget.api.grpcOptions,
+      );
+      if (request.hasDisplayName()) {
+        await widget.api.updateLocalProfile({
+          'display_name': response.profile.displayName,
+        });
+      }
+      if (!mounted) return;
+      setState(() {
+        _profile = Future.value(response.profile);
+      });
+      if (request.hasTheme()) {
+        widget.onThemeChanged?.call(response.profile.theme.themeMode);
+      }
+    } on Exception {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Не удалось сохранить профиль.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _editName(String current) async {
+    final value = await askProfileText(
+      context,
+      title: 'Отображаемое имя',
+      initialValue: current,
+    );
+    if (value == null || value == current || !mounted) return;
+    await _update(proto.UpdateMyProfileRequest(displayName: value));
+  }
+
+  Future<void> _editAppearance(proto.UserThemePreferences saved) async {
+    final theme = await OxwaldAdaptiveModal.show<proto.ThemeMode>(
+      context: context,
+      title: 'Оформление',
+      builder: (context) => OxwaldGroupedList(
+        children: [
+          for (final (mode, label) in [
+            (proto.ThemeMode.THEME_MODE_SYSTEM, 'Системная тема'),
+            (proto.ThemeMode.THEME_MODE_DARK, 'Тёмная тема'),
+            (proto.ThemeMode.THEME_MODE_LIGHT, 'Светлая тема'),
+          ])
+            OxwaldListTile(
+              title: label,
+              trailing: saved.themeMode == mode
+                  ? const Icon(Icons.check_rounded)
+                  : null,
+              onTap: () => Navigator.of(context).pop(mode),
+            ),
+        ],
+      ),
+    );
+    if (theme == null || !mounted || theme == saved.themeMode) return;
+    final preferences = proto.UserThemePreferences(
+      accentHex: saved.accentHex,
+      themeMode: theme,
+      highContrast: saved.highContrast,
+      reducedMotion: saved.reducedMotion,
+    );
+    await _update(proto.UpdateMyProfileRequest(theme: preferences));
+  }
+
+  Future<void> _logout() async {
+    try {
+      await widget.api.logout();
+    } on Exception {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Не удалось завершить сеанс.')),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    padding: context.oxDensity.pagePadding,
+    children: [
+      FutureBuilder<proto.UserProfile>(
+        future: _profile,
+        builder: (context, snapshot) {
+          final profile = snapshot.data;
+          final name = profile?.displayName ?? widget.session.displayName;
+          final email = profile?.email ?? widget.session.email;
+          return OxwaldGroupedList(
+            header: 'Профиль',
+            children: [
+              OxwaldListTile(
+                title: name,
+                subtitle: email,
+                leading: const OxwaldIconTile(
+                  icon: Icons.person_outline_rounded,
+                ),
+                showChevron: true,
+                onTap: _saving ? null : () => _editName(name),
+              ),
+              if (snapshot.hasError)
+                OxwaldListTile(
+                  title: 'Повторить загрузку профиля',
+                  leading: const OxwaldIconTile(icon: Icons.refresh_rounded),
+                  onTap: () => setState(() {
+                    _profile = _loadProfile();
+                  }),
+                ),
+              if (profile != null)
+                OxwaldListTile(
+                  title: 'Оформление',
+                  leading: const OxwaldIconTile(icon: Icons.palette_outlined),
+                  showChevron: true,
+                  onTap: _saving ? null : () => _editAppearance(profile.theme),
+                ),
+            ],
+          );
+        },
+      ),
+      const SizedBox(height: OxwaldSpacing.s16),
+      GroupsPanel(api: widget.api, userId: widget.session.userId),
+      const SizedBox(height: OxwaldSpacing.s16),
+      TotpPanel(
+        api: widget.api,
+        enabled: widget.session.user['totp_enabled'] == true,
+      ),
+      const SizedBox(height: OxwaldSpacing.s16),
+      VaultPanel(loadUsage: () => widget.api.request('GET', 'vault/usage')),
+      const SizedBox(height: OxwaldSpacing.s16),
+      OxwaldGroupedList(
+        header: 'Приложения',
+        children: [
+          OxwaldListTile(
+            title: 'Центр обновлений',
+            leading: const OxwaldIconTile(icon: Icons.download_rounded),
+            showChevron: true,
+            onTap: widget.onOpenUpdates,
+          ),
+        ],
+      ),
+      const SizedBox(height: OxwaldSpacing.s16),
+      OxwaldGroupedList(
+        children: [
+          if (widget.onOpenAdmin case final openAdmin?)
+            OxwaldListTile(
+              title: 'Админка владельца',
+              leading: const OxwaldIconTile(
+                icon: Icons.admin_panel_settings_outlined,
+              ),
+              showChevron: true,
+              onTap: openAdmin,
+            ),
+          OxwaldListTile(
+            title: 'Выйти',
+            leading: const OxwaldIconTile(icon: Icons.logout_rounded),
+            onTap: _logout,
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+Future<String?> askProfileText(
+  BuildContext context, {
+  required String title,
+  String initialValue = '',
+  String? hint,
+}) => OxwaldAdaptiveModal.show<String>(
+  context: context,
+  title: title,
+  builder: (context) =>
+      _ProfileTextDialog(initialValue: initialValue, hint: hint),
+);
+
+class _ProfileTextDialog extends StatefulWidget {
+  const _ProfileTextDialog({required this.initialValue, required this.hint});
+
+  final String initialValue;
+  final String? hint;
+
+  @override
+  State<_ProfileTextDialog> createState() => _ProfileTextDialogState();
+}
+
+class _ProfileTextDialogState extends State<_ProfileTextDialog> {
+  late final _controller = TextEditingController(text: widget.initialValue);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final value = _controller.text.trim();
+    if (value.isNotEmpty) Navigator.of(context).pop(value);
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: OxwaldSpacing.s12,
+    children: [
+      OxwaldTextField(
+        controller: _controller,
+        hintText: widget.hint,
+        onSubmitted: (_) => _save(),
+        onChanged: (_) => setState(() {}),
+      ),
+      OxwaldButton(
+        label: 'Продолжить',
+        onPressed: _controller.text.trim().isEmpty ? null : _save,
+      ),
+    ],
+  );
+}

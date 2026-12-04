@@ -17,7 +17,7 @@
 {{end}}
 
 <div id="panel-pass" class="mt16">
-  <button type="button" class="btn primary block" id="btn-passkey" onclick="triggerPasskey()">
+  <button type="button" class="btn primary block" id="btn-passkey">
     Войти с Passkey
   </button>
 
@@ -43,14 +43,14 @@
 
 <div id="panel-qr" class="mt16 hidden" style="text-align:center">
   <div class="card inset" style="padding:20px">
-    <div style="width:156px;height:156px;margin:0 auto;border-radius:16px;background:#F2F1F5;display:grid;place-items:center;color:#0F0C1D;font-weight:700" class="mono">
-      QR LOGIN
-    </div>
+    <img id="qr-login-image" width="180" height="180" class="hidden" alt="QR-код входа в OxwaldPass">
+    <p id="qr-login-status" class="t-sub mt12" aria-live="polite"></p>
     <p class="t-sub mt12">Откройте приложение <b style="color:var(--text)">OxwaldPass</b> на телефоне, отсканируйте QR-код и подтвердите число на экране.</p>
     <div class="codebox mt12" style="justify-content:center">
       <span class="t-sub">Number Matching:</span>
-      <span class="mono accent-text" style="font-size:20px;font-weight:700;letter-spacing:2px" id="qr-match-num">42</span>
+      <span class="mono accent-text" style="font-size:20px;font-weight:700;letter-spacing:2px" id="qr-match-num">—</span>
     </div>
+    <button type="button" class="btn tonal block mt12 hidden" id="qr-login-retry">Новый QR-код</button>
   </div>
 </div>
 
@@ -71,13 +71,6 @@ function showLoginError(msg){
   el.textContent = msg;
   el.classList.remove('hidden');
 }
-function triggerPasskey(){
-  if (!window.PublicKeyCredential){
-    showLoginError('Passkey (WebAuthn) не поддерживается этим браузером. Используйте пароль.');
-    return;
-  }
-  showLoginError('Используйте клиент OxwaldPass или вход по паролю для завершения WebAuthn-сессии.');
-}
 document.getElementById('login-form').addEventListener('submit', async function(e){
   e.preventDefault();
   var btn = document.getElementById('btn-submit');
@@ -89,7 +82,7 @@ document.getElementById('login-form').addEventListener('submit', async function(
       body: JSON.stringify({
         identifier: document.getElementById('identifier').value.trim(),
         password: document.getElementById('password').value,
-        totp_code: document.getElementById('totp_code').value.trim()
+        totp_code: document.getElementById('totp_code').value.replace(/\s+/g, '')
       })
     });
     var data = await resp.json();
@@ -106,4 +99,6 @@ document.getElementById('login-form').addEventListener('submit', async function(
   }
 });
 </script>
+<script src="/pass/assets/passkeys.js" defer></script>
+<script src="/pass/assets/native-qr.js" defer></script>
 {{end}}

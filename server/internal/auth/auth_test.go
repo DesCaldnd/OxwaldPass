@@ -428,7 +428,7 @@ func TestGRPCAuthServiceFlows(t *testing.T) {
 	}
 
 	// 6. SubscribeRevocations streaming
-	subCtx, subCancel := context.WithCancel(ctx)
+	subCtx, subCancel := context.WithCancel(authCtx)
 	revStream := &mockServerStream[*idv1.SubscribeRevocationsResponse]{ctx: subCtx}
 	revDone := make(chan error, 1)
 	go func() {
@@ -437,6 +437,7 @@ func TestGRPCAuthServiceFlows(t *testing.T) {
 		}, revStream)
 	}()
 	time.Sleep(30 * time.Millisecond)
+	hub.RevokeDevice(uuid.NewString(), uuid.NewString(), "other_user")
 	hub.RevokeDevice(userID.String(), deviceID.String(), "test_revoke")
 	time.Sleep(30 * time.Millisecond)
 	subCancel()

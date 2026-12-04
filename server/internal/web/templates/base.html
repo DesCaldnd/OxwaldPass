@@ -306,6 +306,7 @@ table.tbl tr:last-child td{border-bottom:none}
     <nav class="side-nav">
       <a href="/pulse" class="{{if eq .ActiveNav "pulse"}}on{{end}}">OxwaldPulse</a>
       <a href="/pass/device" class="{{if eq .ActiveNav "device"}}on{{end}}">Устройство (Device)</a>
+      <a href="/pass/security" class="{{if eq .ActiveNav "security"}}on{{end}}">Безопасность</a>
       {{if and .User .User.IsOwner}}
       <a href="/pass/admin" class="{{if eq .ActiveNav "admin"}}on{{end}}">Админка</a>
       {{end}}

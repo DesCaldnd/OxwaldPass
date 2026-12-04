@@ -10,11 +10,12 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"unicode/utf8"
 )
 
-//go:embed templates/*.html
+//go:embed templates/*.html templates/passkeys.js
 var templateFS embed.FS
 
 const (
@@ -67,6 +68,8 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /readyz", h.handleReadyz)
 
 	// Embedded Web UI pages
+	mux.HandleFunc("GET /pass", h.handlePassHome)
+	mux.HandleFunc("GET /pass/{$}", h.handlePassHome)
 	mux.HandleFunc("GET /pass/login", h.handleLoginPage)
 	mux.HandleFunc("POST /pass/login", h.handleLoginForm)
 	mux.HandleFunc("GET /pass/register", h.handleRegisterPage)
@@ -85,11 +88,24 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /pass/api/v1/auth/totp/setup", h.handleAPITOTPSetup)
 	mux.HandleFunc("POST /pass/api/v1/auth/totp/verify", h.handleAPITOTPVerify)
 	mux.HandleFunc("DELETE /pass/api/v1/auth/totp", h.handleAPITOTPDisable)
+	h.registerNativeQR(mux)
+	mux.HandleFunc("POST /pass/api/v1/auth/native-consent", h.handleNativeConsentBegin)
+	mux.HandleFunc("POST /pass/api/v1/auth/native-consent/{id}", h.handleNativeConsentComplete)
+	mux.HandleFunc("POST /pass/api/v1/auth/passkeys/login/start", h.handlePasskeyLoginBegin)
+	mux.HandleFunc("POST /pass/api/v1/auth/passkeys/login/finish", h.handlePasskeyLoginFinish)
+	mux.HandleFunc("POST /pass/api/v1/auth/passkeys/register/start", h.handlePasskeyRegistrationBegin)
+	mux.HandleFunc("POST /pass/api/v1/auth/passkeys/register/finish", h.handlePasskeyRegistrationFinish)
+	mux.HandleFunc("GET /.well-known/assetlinks.json", h.handleDigitalAssetLinks)
+	mux.HandleFunc("GET /pass/security", h.handleSecurityPage)
+	mux.HandleFunc("GET /pass/assets/passkeys.js", h.handlePasskeyScript)
 
 	// Sessions JSON API
 	mux.HandleFunc("GET /pass/api/v1/sessions", h.handleAPIListSessions)
 	mux.HandleFunc("DELETE /pass/api/v1/sessions/{id}", h.handleAPIRevokeSession)
 	mux.HandleFunc("POST /pass/api/v1/sessions/revoke-all", h.handleAPIRevokeAllSessions)
+	if h.deps.VaultUsage != nil {
+		mux.HandleFunc("GET /pass/api/v1/vault/usage", h.handleAPIVaultUsage)
+	}
 
 	// Owner-only Admin JSON API
 	mux.HandleFunc("GET /pass/api/v1/admin/registration", h.handleAPIAdminGetRegistration)
@@ -121,6 +137,7 @@ func parseTemplates() (map[string]*template.Template, error) {
 		"consent.html",
 		"device.html",
 		"admin.html",
+		"security.html",
 		"pulse.html",
 	}
 	out := make(map[string]*template.Template, len(pages))
@@ -256,6 +273,8 @@ func writeMappedError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusUnauthorized, "invalid_totp", err.Error())
 	case errors.Is(err, ErrForbidden):
 		writeError(w, http.StatusForbidden, "forbidden", err.Error())
+	case errors.Is(err, ErrUnavailable):
+		writeError(w, http.StatusServiceUnavailable, "unavailable", err.Error())
 	case errors.Is(err, ErrRegistrationClosed):
 		writeError(w, http.StatusForbidden, "registration_closed", err.Error())
 	case errors.Is(err, ErrNotFound):
@@ -304,7 +323,10 @@ func clientIP(r *http.Request) string {
 
 func safeNextURL(next, fallback string) string {
 	next = strings.TrimSpace(next)
-	if next == "" || !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") {
+	parsed, err := url.ParseRequestURI(next)
+	if err != nil || parsed.Host != "" || parsed.IsAbs() ||
+		!strings.HasPrefix(parsed.Path, "/") || strings.HasPrefix(parsed.Path, "//") ||
+		strings.Contains(parsed.Path, "\\") {
 		return fallback
 	}
 	return next

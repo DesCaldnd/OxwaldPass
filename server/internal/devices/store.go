@@ -197,11 +197,18 @@ func (s *PGStore) Revoke(ctx context.Context, deviceID string, revokedAt time.Ti
 	}
 
 	const q = `
-		UPDATE devices
-		SET revoked_at = COALESCE(revoked_at, $2)
-		WHERE id = $1::uuid
-		RETURNING id::text, user_id::text, name, platform, ed25519_pub, x25519_pub,
-		          capabilities, lan_endpoints_json, ntfy_topic, last_seen_at, revoked_at, created_at
+		WITH revoked_device AS (
+			UPDATE devices
+			SET revoked_at = COALESCE(revoked_at, $2)
+			WHERE id = $1::uuid
+			RETURNING *
+		), revoked_sessions AS (
+			UPDATE sessions s SET revoked_at = d.revoked_at
+			FROM revoked_device d WHERE s.device_id = d.id AND s.revoked_at IS NULL
+		)
+		SELECT id::text, user_id::text, name, platform, ed25519_pub, x25519_pub,
+		       capabilities, lan_endpoints_json, ntfy_topic, last_seen_at, revoked_at, created_at
+		FROM revoked_device
 	`
 	dev, err := scanDevice(s.pool.QueryRow(ctx, q, deviceID, revokedAt))
 	if err != nil {

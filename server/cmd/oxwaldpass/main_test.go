@@ -19,6 +19,7 @@ import (
 	"github.com/DesCaldnd/OxwaldPass/server/internal/vault"
 	"github.com/DesCaldnd/OxwaldPass/server/internal/web"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
@@ -181,8 +182,8 @@ func TestAuthenticateGRPCContext(t *testing.T) {
 	}
 
 	inCtx := metadata.NewIncomingContext(context.Background(), metadata.Pairs("authorization", "Bearer "+token))
-	enriched, err := authenticateGRPCContext(inCtx, idv1.UserService_GetMyProfile_FullMethodName, jwtMgr, func(context.Context, uuid.UUID) bool {
-		return true
+	enriched, err := authenticateGRPCContext(inCtx, idv1.UserService_GetMyProfile_FullMethodName, jwtMgr, func(context.Context, uuid.UUID, uuid.UUID, string) (bool, error) {
+		return true, nil
 	})
 	if err != nil {
 		t.Fatalf("authenticateGRPCContext: %v", err)
@@ -203,6 +204,70 @@ func TestAuthenticateGRPCContext(t *testing.T) {
 	ec, ok := ecosystem.CallerFromContext(enriched)
 	if !ok || ec.UserID != uid || ec.DeviceID != did || !ec.IsOwner {
 		t.Fatalf("unexpected ecosystem caller: %+v ok=%v", ec, ok)
+	}
+}
+
+func TestGRPCRejectsInactiveSessions(t *testing.T) {
+	ctx := context.Background()
+	keys := auth.NewKeyManager(auth.NewMemorySigningKeyStore())
+	if err := keys.LoadOrInit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	tokens := auth.NewJWTManager(keys, "https://oxwald.ru/pass", 15*time.Minute)
+	userID, sessionID := uuid.New(), uuid.New()
+	token, err := tokens.SignAccessToken(auth.Claims{
+		Subject: userID.String(), SessionID: sessionID.String(),
+		Audience: builtinPassAppID, AppTier: oidc.TierEcosystem,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	withToken := metadata.NewIncomingContext(ctx, metadata.Pairs("authorization", "Bearer "+token))
+	_, err = authenticateGRPCContext(withToken, idv1.UserService_GetMyProfile_FullMethodName, tokens,
+		func(_ context.Context, user, session uuid.UUID, appID string) (bool, error) {
+			if user != userID || session != sessionID || appID != builtinPassAppID {
+				t.Fatalf("unexpected lookup user=%s session=%s app=%s", user, session, appID)
+			}
+			return false, pgx.ErrNoRows
+		})
+	if status.Code(err) != codes.Unauthenticated {
+		t.Fatalf("inactive session token accepted: %v", err)
+	}
+}
+
+func TestGRPCStreamRevocationsMatchCaller(t *testing.T) {
+	principal := &oxwaldauth.AuthPrincipal{
+		UserID: "user", SessionID: "session", DeviceID: "device",
+	}
+	for _, tt := range []struct {
+		name   string
+		event  *idv1.RevocationEvent
+		cancel bool
+	}{
+		{"own session", &idv1.RevocationEvent{
+			Kind: idv1.RevocationKind_REVOCATION_KIND_SESSION, UserId: "user", SessionId: "session",
+		}, true},
+		{"own device", &idv1.RevocationEvent{
+			Kind: idv1.RevocationKind_REVOCATION_KIND_DEVICE, UserId: "user", DeviceId: "device",
+		}, true},
+		{"different device", &idv1.RevocationEvent{
+			Kind: idv1.RevocationKind_REVOCATION_KIND_DEVICE, UserId: "user", DeviceId: "other",
+		}, false},
+		{"different user", &idv1.RevocationEvent{
+			Kind: idv1.RevocationKind_REVOCATION_KIND_DEVICE, UserId: "other", DeviceId: "device",
+		}, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			events := make(chan *idv1.RevocationEvent, 1)
+			events <- tt.event
+			close(events)
+			cancelOnCallerRevocation(ctx, cancel, principal, events)
+			if (ctx.Err() != nil) != tt.cancel {
+				t.Fatalf("cancellation mismatch: err=%v want canceled=%v", ctx.Err(), tt.cancel)
+			}
+		})
 	}
 }
 

@@ -72,6 +72,15 @@ type pulsePageData struct {
 	Dashboard *PulseDashboard
 }
 
+func (h *Handler) handlePassHome(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	target := "/pass/login"
+	if _, _, err := h.authenticate(r); err == nil {
+		target = "/pulse"
+	}
+	http.Redirect(w, r, target, http.StatusFound)
+}
+
 func (h *Handler) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 	data := loginPageData{
 		Title:  "Вход",

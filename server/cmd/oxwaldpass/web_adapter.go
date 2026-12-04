@@ -18,12 +18,14 @@ import (
 	"github.com/DesCaldnd/OxwaldPass/server/internal/auth"
 	"github.com/DesCaldnd/OxwaldPass/server/internal/config"
 	"github.com/DesCaldnd/OxwaldPass/server/internal/db"
+	"github.com/DesCaldnd/OxwaldPass/server/internal/ecosystem"
 	"github.com/DesCaldnd/OxwaldPass/server/internal/oidc"
 	"github.com/DesCaldnd/OxwaldPass/server/internal/pulse"
 	"github.com/DesCaldnd/OxwaldPass/server/internal/registration"
 	"github.com/DesCaldnd/OxwaldPass/server/internal/web"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/encoding/protojson"
 )
@@ -36,29 +38,35 @@ type pendingConsent struct {
 	CodeChallengeMethod string
 	Nonce               string
 	ExpiresAt           time.Time
+	NativeUserID        string
+	NativeSessionID     string
 }
 
 // webAdapter bridges internal/web interfaces and auth.PassportLookup to the concrete server services.
 type webAdapter struct {
-	pool         *pgxpool.Pool
-	cfg          config.Config
-	jwtMgr       *auth.JWTManager
-	revocations  *auth.RevocationHub
-	oidcStore    oidc.Store
-	oidcProvider *oidc.Provider
-	regSvc       *registration.Service
-	appsStore    apps.Store
-	pulseStore   pulse.Store
-	pulsePruner  *pulse.Pruner
+	pool               *pgxpool.Pool
+	cfg                config.Config
+	jwtMgr             *auth.JWTManager
+	revocations        *auth.RevocationHub
+	oidcStore          oidc.Store
+	oidcProvider       *oidc.Provider
+	regSvc             *registration.Service
+	registrationNotify *ecosystem.NotifyService
+	appsStore          apps.Store
+	pulseStore         pulse.Store
+	pulsePruner        *pulse.Pruner
+	passkeys           *auth.WebAuthnManager
+	androidFingerprint string
 
 	consentMu sync.Mutex
 	consents  map[string]pendingConsent
 }
 
 var (
-	_ web.Backend          = (*webAdapter)(nil)
-	_ web.ReadinessChecker = (*webAdapter)(nil)
-	_ auth.PassportLookup  = (*webAdapter)(nil)
+	_ web.Backend              = (*webAdapter)(nil)
+	_ web.ReadinessChecker     = (*webAdapter)(nil)
+	_ web.NativeConsentBackend = (*webAdapter)(nil)
+	_ auth.PassportLookup      = (*webAdapter)(nil)
 )
 
 func newWebAdapter(
@@ -95,11 +103,11 @@ func ensureBuiltinPassApp(ctx context.Context, pool *pgxpool.Pool, issuerURL str
 		return nil
 	}
 	manifest := map[string]any{
-		"appId":      builtinPassAppID,
-		"name":       "OxwaldPass",
-		"accentHex":  "#6C5CE7",
-		"tier":       "APP_TIER_ECOSYSTEM",
-		"homepage":   issuerURL,
+		"appId":     builtinPassAppID,
+		"name":      "OxwaldPass",
+		"accentHex": "#6C5CE7",
+		"tier":      "APP_TIER_ECOSYSTEM",
+		"homepage":  issuerURL,
 	}
 	manifestBytes, _ := json.Marshal(manifest)
 	const q = `
@@ -258,11 +266,18 @@ func (a *webAdapter) pruneExpiredConsentsLocked(now time.Time) {
 
 func (a *webAdapter) AuthenticateToken(ctx context.Context, accessToken string) (*web.User, string, error) {
 	claims, err := a.jwtMgr.VerifyAccessToken(ctx, accessToken)
-	if err != nil {
+	if err != nil || claims.Audience != builtinPassAppID || claims.Azp != builtinPassAppID || claims.AppTier != oidc.TierEcosystem {
 		return nil, "", web.ErrUnauthorized
 	}
 	uid, err := uuid.Parse(claims.Subject)
 	if err != nil {
+		return nil, "", web.ErrUnauthorized
+	}
+	sid, err := uuid.Parse(claims.SessionID)
+	if err != nil {
+		return nil, "", web.ErrUnauthorized
+	}
+	if _, err := a.checkActiveCaller(ctx, uid, sid, builtinPassAppID); err != nil {
 		return nil, "", web.ErrUnauthorized
 	}
 	u, disabled, err := a.loadWebUser(ctx, uid)
@@ -272,9 +287,35 @@ func (a *webAdapter) AuthenticateToken(ctx context.Context, accessToken string) 
 	return u, claims.SessionID, nil
 }
 
+func (a *webAdapter) checkActiveCaller(ctx context.Context, userID, sessionID uuid.UUID, appID string) (bool, error) {
+	const activeSession = `
+SELECT u.is_owner
+FROM sessions s
+JOIN users u ON u.id = s.user_id AND u.disabled_at IS NULL
+LEFT JOIN devices d ON d.id = s.device_id AND d.user_id = u.id AND d.revoked_at IS NULL
+WHERE s.id = $1 AND s.user_id = $2 AND s.app_id = $3
+  AND s.revoked_at IS NULL AND s.sliding_expires_at > NOW()
+  AND (s.device_id IS NULL OR d.id IS NOT NULL)`
+	var owner bool
+	err := a.pool.QueryRow(ctx, activeSession, sessionID, userID, appID).Scan(&owner)
+	return owner, err
+}
+
 func (a *webAdapter) Login(ctx context.Context, req web.LoginRequest) (*web.TokenPair, error) {
-	ident := strings.TrimSpace(req.Identifier)
-	if ident == "" || req.Password == "" {
+	u, err := a.verifyWebCredentials(ctx, req.Identifier, req.Password, req.TOTPCode)
+	if err != nil {
+		return nil, err
+	}
+	var devID *uuid.UUID
+	if parsed, err := uuid.Parse(strings.TrimSpace(req.DeviceID)); err == nil {
+		devID = &parsed
+	}
+	return a.issueWebSessionTokens(ctx, uuid.MustParse(u.ID), *u, devID, req.IP, req.UserAgent)
+}
+
+func (a *webAdapter) verifyWebCredentials(ctx context.Context, identifier, password, totpCode string) (*web.User, error) {
+	ident := strings.TrimSpace(identifier)
+	if ident == "" || password == "" {
 		return nil, web.ErrUnauthorized
 	}
 
@@ -312,13 +353,13 @@ WHERE u.username = $1 OR u.email = $1`
 	u.ID = uid.String()
 	u.TOTPEnabled = totpEnabled != nil
 
-	ok, err := auth.VerifyPassword(req.Password, passwordHash)
+	ok, err := auth.VerifyPassword(password, passwordHash)
 	if err != nil || !ok {
 		return nil, web.ErrUnauthorized
 	}
 
 	if totpEnabled != nil {
-		code := strings.TrimSpace(req.TOTPCode)
+		code := strings.Join(strings.Fields(totpCode), "")
 		if code == "" {
 			return nil, web.ErrTOTPRequired
 		}
@@ -327,17 +368,20 @@ WHERE u.username = $1 OR u.email = $1`
 			if !matched {
 				return nil, web.ErrInvalidTOTP
 			}
-			_, _ = a.pool.Exec(ctx, `UPDATE user_totp SET backup_codes_hashes = $2 WHERE user_id = $1`, uid, remaining)
+			tag, err := a.pool.Exec(ctx, `
+UPDATE user_totp SET backup_codes_hashes = $2
+WHERE user_id = $1 AND secret_enc = $3 AND backup_codes_hashes = $4 AND enabled_at IS NOT NULL`,
+				uid, remaining, totpSecret, backupHashes)
+			if err != nil {
+				return nil, err
+			}
+			if tag.RowsAffected() == 0 {
+				return nil, web.ErrInvalidTOTP
+			}
 		}
 	}
 
-	var devID *uuid.UUID
-	if strings.TrimSpace(req.DeviceID) != "" {
-		if parsed, err := uuid.Parse(req.DeviceID); err == nil {
-			devID = &parsed
-		}
-	}
-	return a.issueWebSessionTokens(ctx, uid, u, devID, req.IP, req.UserAgent)
+	return &u, nil
 }
 
 func (a *webAdapter) Register(ctx context.Context, req web.RegisterRequest) (*web.RegisterResult, error) {
@@ -389,6 +433,7 @@ func (a *webAdapter) Register(ctx context.Context, req web.RegisterRequest) (*we
 	if err != nil {
 		return nil, mapRegistrationError(err)
 	}
+	a.notifyRegistrationOwners(ctx, *ar)
 	return &web.RegisterResult{
 		Status:    "PENDING_APPROVAL",
 		RequestID: ar.ID.String(),
@@ -426,10 +471,14 @@ INSERT INTO user_totp (user_id, secret_enc, enabled_at, backup_codes_hashes)
 VALUES ($1, $2, NULL, $3)
 ON CONFLICT (user_id) DO UPDATE
 SET secret_enc = EXCLUDED.secret_enc,
-    enabled_at = NULL,
-    backup_codes_hashes = EXCLUDED.backup_codes_hashes`
-	if _, err := a.pool.Exec(ctx, q, uid, []byte(setup.Secret), setup.BackupCodeHashes); err != nil {
+    backup_codes_hashes = EXCLUDED.backup_codes_hashes
+WHERE user_totp.enabled_at IS NULL`
+	tag, err := a.pool.Exec(ctx, q, uid, []byte(setup.Secret), setup.BackupCodeHashes)
+	if err != nil {
 		return nil, err
+	}
+	if tag.RowsAffected() == 0 {
+		return nil, web.ErrConflict
 	}
 	return &web.TOTPSetupResult{
 		Secret:      setup.Secret,
@@ -444,7 +493,7 @@ func (a *webAdapter) VerifyTOTP(ctx context.Context, userID, code string) error 
 		return web.ErrInvalidInput
 	}
 	var secret []byte
-	err = a.pool.QueryRow(ctx, `SELECT secret_enc FROM user_totp WHERE user_id = $1`, uid).Scan(&secret)
+	err = a.pool.QueryRow(ctx, `SELECT secret_enc FROM user_totp WHERE user_id = $1 AND enabled_at IS NULL`, uid).Scan(&secret)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return web.ErrNotFound
 	}
@@ -454,8 +503,15 @@ func (a *webAdapter) VerifyTOTP(ctx context.Context, userID, code string) error 
 	if !auth.VerifyTOTP(code, string(secret)) {
 		return web.ErrInvalidTOTP
 	}
-	_, err = a.pool.Exec(ctx, `UPDATE user_totp SET enabled_at = NOW() WHERE user_id = $1`, uid)
-	return err
+	tag, err := a.pool.Exec(ctx, `
+UPDATE user_totp SET enabled_at = NOW() WHERE user_id = $1 AND secret_enc = $2 AND enabled_at IS NULL`, uid, secret)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return web.ErrConflict
+	}
+	return nil
 }
 
 func (a *webAdapter) DisableTOTP(ctx context.Context, userID, code string) error {
@@ -479,8 +535,14 @@ func (a *webAdapter) DisableTOTP(ctx context.Context, userID, code string) error
 			return web.ErrInvalidTOTP
 		}
 	}
-	_, err = a.pool.Exec(ctx, `DELETE FROM user_totp WHERE user_id = $1`, uid)
-	return err
+	tag, err := a.pool.Exec(ctx, `DELETE FROM user_totp WHERE user_id = $1 AND secret_enc = $2`, uid, secret)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return web.ErrConflict
+	}
+	return nil
 }
 
 func (a *webAdapter) ListSessions(ctx context.Context, userID, currentSessionID string) ([]web.SessionInfo, error) {
@@ -575,7 +637,7 @@ func (a *webAdapter) GetConsentChallenge(_ context.Context, challengeID string) 
 	defer a.consentMu.Unlock()
 	a.pruneExpiredConsentsLocked(time.Now().UTC())
 	pc, ok := a.consents[challengeID]
-	if !ok {
+	if !ok || pc.NativeSessionID != "" {
 		return nil, web.ErrNotFound
 	}
 	cp := pc.Challenge
@@ -585,6 +647,7 @@ func (a *webAdapter) GetConsentChallenge(_ context.Context, challengeID string) 
 func (a *webAdapter) SubmitConsent(ctx context.Context, decision web.ConsentDecision) (string, error) {
 	a.consentMu.Lock()
 	pc, ok := a.consents[decision.ChallengeID]
+	ok = ok && pc.NativeSessionID == ""
 	if ok {
 		delete(a.consents, decision.ChallengeID)
 	}
@@ -1125,6 +1188,15 @@ WHERE u.id = $1`
 }
 
 func (a *webAdapter) issueWebSessionTokens(ctx context.Context, uid uuid.UUID, u web.User, deviceID *uuid.UUID, ip, userAgent string) (*web.TokenPair, error) {
+	info, _ := a.oidcStore.GetUserClaimsInfo(ctx, uid)
+	return a.issueWebSessionTokensWith(ctx, a.pool.Exec, uid, u, info, deviceID, ip, userAgent)
+}
+
+func (a *webAdapter) issueWebSessionTokensWith(
+	ctx context.Context,
+	exec func(context.Context, string, ...any) (pgconn.CommandTag, error),
+	uid uuid.UUID, u web.User, info oidc.UserClaimsInfo, deviceID *uuid.UUID, ip, userAgent string,
+) (*web.TokenPair, error) {
 	refreshRaw, err := auth.RandomToken(32)
 	if err != nil {
 		return nil, err
@@ -1142,18 +1214,11 @@ INSERT INTO sessions (
 	id, user_id, device_id, app_id, refresh_token_hash, scopes,
 	ip, user_agent, sliding_expires_at, created_at, last_refreshed_at
 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)`
-	if _, err := a.pool.Exec(ctx, insertSess,
+	if _, err := exec(ctx, insertSess,
 		sessionID, uid, deviceID, builtinPassAppID, auth.HashToken(refreshRaw), scopes,
 		ipVal, userAgent, now.Add(a.cfg.SessionSlidingDuration()), now,
 	); err != nil {
 		return nil, err
-	}
-
-	var familyID string
-	var teams map[string]string
-	if info, err := a.oidcStore.GetUserClaimsInfo(ctx, uid); err == nil {
-		familyID = info.FamilyID
-		teams = info.Teams
 	}
 
 	devStr := ""
@@ -1170,9 +1235,9 @@ INSERT INTO sessions (
 		Audience:  builtinPassAppID,
 		Azp:       builtinPassAppID,
 		AppTier:   oidc.TierEcosystem,
-		Fam:       familyID,
-		FamilyID:  familyID,
-		Teams:     teams,
+		Fam:       info.FamilyID,
+		FamilyID:  info.FamilyID,
+		Teams:     info.Teams,
 		Scope:     strings.Join(scopes, " "),
 	})
 	if err != nil {

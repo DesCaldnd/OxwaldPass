@@ -62,6 +62,7 @@ func (q QuotaScopeType) Valid() bool {
 var (
 	ErrUnauthorized       = errors.New("unauthorized")
 	ErrForbidden          = errors.New("forbidden")
+	ErrUnavailable        = errors.New("unavailable")
 	ErrNotFound           = errors.New("not found")
 	ErrConflict           = errors.New("conflict")
 	ErrInvalidInput       = errors.New("invalid input")
@@ -373,10 +374,11 @@ type Backend interface {
 
 // Dependencies configures a web Handler.
 type Dependencies struct {
-	Auth      AuthBackend
-	Admin     AdminBackend
-	Pulse     PulseBackend
-	Readiness ReadinessChecker
-	IssuerURL string
-	PulseURL  string
+	Auth       AuthBackend
+	Admin      AdminBackend
+	Pulse      PulseBackend
+	VaultUsage VaultUsageBackend
+	Readiness  ReadinessChecker
+	IssuerURL  string
+	PulseURL   string
 }

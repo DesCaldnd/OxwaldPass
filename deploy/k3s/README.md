@@ -1,0 +1,127 @@
+# OxwaldPass on k3s
+
+The base deploys PostgreSQL 17 and the ntfy cache on `local-path`, and the
+OxwaldPass blob store on `hdd`. The latter class must provision volumes on
+the RAID1 mount with reclaim policy `Retain`. The provisioned blob and cache
+directories must be writable by UID/GID 65532. PostgreSQL uses a single
+replica and a headless Service. Keep database backups independently of the
+`local-path` PVC, whose default reclaim policy is `Delete`.
+
+The Traefik Kubernetes Ingress and CRD providers must both be active. Traefik
+uses the `oxwald.ru` certificate already loaded in its default TLS store.
+The Web UI, REST API and OIDC retain `/pass` on the upstream request.
+`/pulse` stays on the upstream request as well. Native gRPC clients connect to
+`oxwald.ru:443` using TLS and standard service/method paths. Traefik connects
+to the pod using h2c.
+
+For Android passkeys, create the optional `oxwaldpass-webauthn` ConfigMap in
+`oxwaldpass` with `WEBAUTHN_ANDROID_SHA256` set to the SHA-256 certificate
+fingerprint reported by `apksigner verify --print-certs` on the signed release
+APK. The exact `/.well-known/assetlinks.json` route serves the Digital Asset
+Links statement. Restart the OxwaldPass Deployment if that ConfigMap is
+created or changed after initial deployment.
+
+## Initial rollout
+
+1. Make the release image `ghcr.io/descaldnd/oxwaldpass:0.1.0` readable by the
+   cluster. Create the namespace with `kubectl apply -f deploy/k3s/namespace.yaml`.
+2. Create the Secrets below in the `oxwaldpass` namespace from your secret
+   manager. Keep the signing seed backed up with PostgreSQL so restores can
+   decrypt the stored signing keys.
+
+   | Secret | Keys |
+   | --- | --- |
+   | `oxwaldpass-database` | `POSTGRES_PASSWORD` and `DATABASE_URL`. Construct the URL with user/database `oxwaldpass`, host `postgres:5432`, the URL-encoded password and `sslmode=disable` for the in-cluster connection. |
+   | `oxwaldpass-runtime` | `SIGNING_KEY_SEED` from at least 32 cryptographically random bytes encoded as text, and `NTFY_URL` using the `publisher` user, its URL-encoded password and host `ntfy:80`. |
+   | `oxwaldpass-ntfy` | `NTFY_AUTH_USERS` in the form `publisher:<bcrypt-hash>:user`. Generate the hash from the same publisher password with `ntfy user hash`. |
+   | `oxwaldpass-bootstrap-owner` | `OWNER_USERNAME`, `OWNER_EMAIL`, `OWNER_DISPLAY_NAME` and `OWNER_PASSWORD`. Create this Secret just before bootstrapping. |
+
+3. Check and apply the manifests. Use a Kustomize image override for later
+   releases.
+
+   ```sh
+   kubectl kustomize deploy/k3s
+   kubectl apply --dry-run=server -k deploy/k3s
+   kubectl apply -k deploy/k3s
+   kubectl -n oxwaldpass rollout status statefulset/postgres --timeout=180s
+   kubectl -n oxwaldpass rollout status deployment/ntfy --timeout=180s
+   kubectl -n oxwaldpass rollout status deployment/oxwaldpass --timeout=180s
+   ```
+
+4. Bootstrap the owner once, then remove its temporary Secret after the job
+   succeeds.
+
+   ```sh
+   kubectl apply -f deploy/k3s/bootstrap-owner.yaml
+   kubectl -n oxwaldpass wait --for=condition=complete job/oxwaldpass-bootstrap-owner --timeout=300s
+   kubectl -n oxwaldpass delete secret oxwaldpass-bootstrap-owner
+   ```
+
+5. Check the public HTTP routes from outside of the cluster. When signed out,
+   the Pulse dashboard redirects to the sign-in page. Confirm the pod's idle
+   usage with the metrics API. Exercise the eight acceptance flows described
+   in [the specification](../../docs/TZ-OXWALD-ID.md).
+
+   ```sh
+   curl --fail https://oxwald.ru/pass/.well-known/openid-configuration
+   curl --fail --location https://oxwald.ru/pulse
+   curl --fail https://oxwald.ru/ntfy
+   kubectl -n oxwaldpass top pod -l app.kubernetes.io/component=server
+   ```
+
+## ntfy topics
+
+Use `https://oxwald.ru/ntfy` as the subscriber endpoint. Traefik strips that
+prefix for topic APIs and uses the health endpoint at the bare URL. The
+backend URL uses the in-cluster Service and the publisher credentials. The
+publisher can write only. Anonymous users cannot publish or subscribe.
+Assign an ntfy subscriber account read-only access to its specific topic
+before configuring its credentials on the device. For example, with the
+actual subscriber and topic substituted:
+
+```sh
+kubectl -n oxwaldpass exec -it deployment/ntfy -- ntfy user add device-account
+kubectl -n oxwaldpass exec deployment/ntfy -- ntfy access device-account up-example ro
+```
+
+Provisioning and subscription of the Android distributor still need an
+end-to-end check. ntfy rejects a `base-url` with a path, so this deployment
+offers the topic APIs under the proxy prefix. The embedded ntfy browser
+interface and its root-scoped assets are outside this setup.
+
+## Actions Runner Controller
+
+Register a separate runner scale set for `DesCaldnd/OxwaldPass` in an
+isolated runner namespace. Use a GitHub App installed on OxwaldPass with
+repository Administration read/write for registration. Create an ARC
+credential Secret in that runner namespace with the keys `github_app_id`,
+`github_app_installation_id` and `github_app_private_key`.
+
+Install the `gha-runner-scale-set` chart at the version compatible with the
+cluster's controller. Use `githubConfigUrl` set to
+`https://github.com/DesCaldnd/OxwaldPass`, `githubConfigSecret` set to the
+new Secret's name and `runnerScaleSetName` set to `oxwald-k3s`. The OCI
+build uses Docker Buildx with the scale set's Docker-in-Docker mode
+(`containerMode.type=dind`). If the
+controller uses namespace allowlists or requires an explicit
+`controllerServiceAccount` reference, include this new runner namespace
+in its scope and use the existing controller's service account reference.
+The runner count in OxwaldPass should increase without changing the existing
+OxwaldDesign scale set.
+
+For this public repository, require approval of workflows from all outside
+contributors and review changes to `.github/` before approval. The workflows
+assign trusted owner PRs and releases to the ARC runner and route other PR
+checks to GitHub-hosted runners.
+
+The Android release job reads the GitHub Actions Secrets
+`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`
+and `ANDROID_KEY_PASSWORD`. The binary files for any published stable version
+are `OxwaldPass-android.apk`, `OxwaldPass-windows-x64.exe` and `SHA256SUMS`.
+The image under the matching unprefixed version is pushed to GHCR before the
+GitHub release goes live. Once provisioned, the GHCR package can be set to
+public visibility so k3s can pull it without credentials.
+
+[GitHub ARC deployment instructions](https://docs.github.com/en/actions/how-tos/manage-runners/use-actions-runner-controller/deploy-runner-scale-sets)
+
+[GitHub ARC authentication and permissions](https://docs.github.com/en/actions/how-tos/manage-runners/use-actions-runner-controller/authenticate-to-the-api)

@@ -29,12 +29,13 @@ const (
 // ActionDispatch describes an action triggered from an interactive notification button
 // or an automation rule.
 type ActionDispatch struct {
-	UserID      uuid.UUID
-	SourceAppID string
-	TargetAppID string
-	ActionID    string
-	PayloadJSON string
-	DeepLink    string
+	NotificationID uuid.UUID
+	UserID         uuid.UUID
+	SourceAppID    string
+	TargetAppID    string
+	ActionID       string
+	PayloadJSON    string
+	DeepLink       string
 }
 
 // ActionDispatcher is an optional hook invoked when an interactive notification action
@@ -224,8 +225,23 @@ func (f *NotifyBotFallback) sendFallback(ctx context.Context, rec NotificationRe
 }
 
 type notificationSubscriber struct {
+	caller    Caller
 	appFilter map[string]struct{}
 	ch        chan *ecosystemv1.Notification
+}
+
+func (s *notificationSubscriber) allows(notice *ecosystemv1.Notification) bool {
+	if len(s.appFilter) > 0 {
+		if _, ok := s.appFilter[notice.AppId]; !ok {
+			return false
+		}
+	}
+	for _, button := range notice.ActionButtons {
+		if IsRegistrationReviewAction(button.GetActionId()) {
+			return s.caller.IsOwner && s.caller.AppID == notice.AppId
+		}
+	}
+	return true
 }
 
 // NotifyService implements ecosystemv1.NotifyServiceServer.
@@ -323,6 +339,9 @@ func (s *NotifyService) PushNotification(ctx context.Context, req *ecosystemv1.P
 		if b == nil {
 			continue
 		}
+		if IsRegistrationReviewAction(strings.TrimSpace(b.ActionId)) {
+			return nil, status.Error(codes.PermissionDenied, "registration review actions are server-issued")
+		}
 		buttons = append(buttons, ActionButtonRecord{
 			ID:          b.Id,
 			Label:       b.Label,
@@ -333,9 +352,7 @@ func (s *NotifyService) PushNotification(ctx context.Context, req *ecosystemv1.P
 		})
 	}
 
-	now := time.Now().UTC()
-	rec := NotificationRecord{
-		ID:          db.NewUUIDv7(),
+	return s.publishNotification(ctx, NotificationRecord{
 		UserID:      targetUserID,
 		AppID:       appID,
 		Title:       title,
@@ -344,9 +361,13 @@ func (s *NotifyService) PushNotification(ctx context.Context, req *ecosystemv1.P
 		Actions:     buttons,
 		DeepLink:    req.DeepLink,
 		CollapseKey: req.CollapseKey,
-		DeliveredAt: &now,
-	}
+	})
+}
 
+func (s *NotifyService) publishNotification(ctx context.Context, rec NotificationRecord) (*ecosystemv1.PushNotificationResponse, error) {
+	now := time.Now().UTC()
+	rec.ID = db.NewUUIDv7()
+	rec.DeliveredAt = &now
 	saved, err := s.store.CreateNotification(ctx, rec)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "create notification: %v", err)
@@ -393,6 +414,7 @@ func (s *NotifyService) SubscribeNotifications(req *ecosystemv1.SubscribeNotific
 
 	// Register live subscriber before replaying historical notifications to avoid gaps.
 	sub := &notificationSubscriber{
+		caller:    caller,
 		appFilter: make(map[string]struct{}, len(req.AppIds)),
 		ch:        make(chan *ecosystemv1.Notification, 64),
 	}
@@ -412,6 +434,9 @@ func (s *NotifyService) SubscribeNotifications(req *ecosystemv1.SubscribeNotific
 		}
 		for _, rec := range history {
 			p := notificationToProto(rec)
+			if !sub.allows(p) {
+				continue
+			}
 			seen[p.NotificationId] = struct{}{}
 			if err := stream.Send(&ecosystemv1.SubscribeNotificationsResponse{Notification: p}); err != nil {
 				return err
@@ -503,22 +528,26 @@ func (s *NotifyService) ExecuteNotificationAction(ctx context.Context, req *ecos
 		return nil, status.Errorf(codes.NotFound, "action button %q not found", buttonID)
 	}
 
-	// Executing an action acknowledges the notification and cancels any fallback timer.
-	_, _ = s.store.MarkNotificationsRead(ctx, caller.UserID, []uuid.UUID{notifID})
-	s.fallback.Ack(notifID)
-
 	if s.dispatcher != nil {
 		if err := s.dispatcher(ctx, ActionDispatch{
-			UserID:      caller.UserID,
-			SourceAppID: rec.AppID,
-			TargetAppID: matched.TargetAppID,
-			ActionID:    matched.ActionID,
-			PayloadJSON: matched.PayloadJSON,
-			DeepLink:    matched.DeepLink,
+			NotificationID: notifID,
+			UserID:         caller.UserID,
+			SourceAppID:    rec.AppID,
+			TargetAppID:    matched.TargetAppID,
+			ActionID:       matched.ActionID,
+			PayloadJSON:    matched.PayloadJSON,
+			DeepLink:       matched.DeepLink,
 		}); err != nil {
+			if _, ok := status.FromError(err); ok {
+				return nil, err
+			}
 			return nil, status.Errorf(codes.Internal, "dispatch notification action: %v", err)
 		}
 	}
+
+	// Acknowledge only after the action succeeds.
+	_, _ = s.store.MarkNotificationsRead(ctx, caller.UserID, []uuid.UUID{notifID})
+	s.fallback.Ack(notifID)
 
 	return &ecosystemv1.ExecuteNotificationActionResponse{
 		Dispatched:  true,
@@ -551,10 +580,8 @@ func (s *NotifyService) broadcast(userID uuid.UUID, notif *ecosystemv1.Notificat
 	s.subMu.RLock()
 	defer s.subMu.RUnlock()
 	for sub := range s.subs[userID] {
-		if len(sub.appFilter) > 0 {
-			if _, ok := sub.appFilter[notif.AppId]; !ok {
-				continue
-			}
+		if !sub.allows(notif) {
+			continue
 		}
 		select {
 		case sub.ch <- notif:

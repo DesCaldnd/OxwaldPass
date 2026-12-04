@@ -8,6 +8,7 @@ import (
 // ==================== Auth JSON API ====================
 
 func (h *Handler) handleAPILogin(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	var req LoginRequest
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeMappedError(w, err)
@@ -33,6 +34,7 @@ func (h *Handler) handleAPILogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) handleAPIRegister(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	var req RegisterRequest
 	if err := decodeJSON(w, r, &req); err != nil {
 		writeMappedError(w, err)

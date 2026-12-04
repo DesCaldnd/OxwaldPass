@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -21,18 +22,21 @@ const defaultCeremonyTTL = 5 * time.Minute
 var (
 	ErrWebAuthnSessionNotFound   = errors.New("auth: webauthn ceremony session not found or expired")
 	ErrWebAuthnCredentialMissing = errors.New("auth: webauthn credential not found")
+	ErrWebAuthnSessionsBusy      = errors.New("auth: too many pending WebAuthn ceremonies")
 )
 
 // WebAuthnCredentialRecord mirrors the webauthn_credentials PostgreSQL table.
 type WebAuthnCredentialRecord struct {
-	ID           uuid.UUID
-	UserID       uuid.UUID
-	CredentialID []byte
-	PublicKey    []byte
-	SignCount    uint32
-	Name         string
-	CreatedAt    time.Time
-	LastUsedAt   *time.Time
+	ID             uuid.UUID
+	UserID         uuid.UUID
+	CredentialID   []byte
+	PublicKey      []byte
+	SignCount      uint32
+	BackupEligible bool
+	BackupState    bool
+	Name           string
+	CreatedAt      time.Time
+	LastUsedAt     *time.Time
 }
 
 // ToWebAuthnCredential converts the persisted record to a go-webauthn Credential.
@@ -40,6 +44,11 @@ func (r WebAuthnCredentialRecord) ToWebAuthnCredential() webauthn.Credential {
 	return webauthn.Credential{
 		ID:        append([]byte(nil), r.CredentialID...),
 		PublicKey: append([]byte(nil), r.PublicKey...),
+		Flags: webauthn.CredentialFlags{
+			UserVerified:   true,
+			BackupEligible: r.BackupEligible,
+			BackupState:    r.BackupState,
+		},
 		Authenticator: webauthn.Authenticator{
 			SignCount: r.SignCount,
 		},
@@ -109,11 +118,15 @@ func NewWebAuthnManager(rpID, rpDisplayName string, rpOrigins []string, store We
 	if store == nil {
 		store = NewMemoryWebAuthnStore()
 	}
-	wa, err := webauthn.New(&webauthn.Config{
-		RPID:          rpID,
-		RPDisplayName: rpDisplayName,
-		RPOrigins:     rpOrigins,
-	})
+	cfg := &webauthn.Config{RPID: rpID, RPDisplayName: rpDisplayName}
+	for _, origin := range rpOrigins {
+		if strings.HasPrefix(origin, "android:apk-key-hash:") {
+			cfg.RPOpaqueOrigins = append(cfg.RPOpaqueOrigins, origin)
+		} else {
+			cfg.RPOrigins = append(cfg.RPOrigins, origin)
+		}
+	}
+	wa, err := webauthn.New(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("auth: init webauthn: %w", err)
 	}
@@ -137,7 +150,17 @@ func (m *WebAuthnManager) BeginRegistration(ctx context.Context, user *WebAuthnU
 	}
 	user.Credentials = creds
 
-	creation, session, err := m.wa.BeginRegistration(user)
+	excluded := make([]protocol.CredentialDescriptor, 0, len(creds))
+	for _, cred := range user.WebAuthnCredentials() {
+		excluded = append(excluded, cred.Descriptor())
+	}
+	creation, session, err := m.wa.BeginRegistration(user,
+		webauthn.WithAuthenticatorSelection(protocol.AuthenticatorSelection{
+			UserVerification: protocol.VerificationRequired,
+			ResidentKey:      protocol.ResidentKeyRequirementPreferred,
+		}),
+		webauthn.WithExclusions(excluded),
+	)
 	if err != nil {
 		return "", nil, fmt.Errorf("auth: begin webauthn registration: %w", err)
 	}
@@ -146,7 +169,9 @@ func (m *WebAuthnManager) BeginRegistration(ctx context.Context, user *WebAuthnU
 	if err != nil {
 		return "", nil, err
 	}
-	m.putSession(sessionID, session)
+	if err := m.putSession(sessionID, session); err != nil {
+		return "", nil, err
+	}
 	return sessionID, creation, nil
 }
 
@@ -168,13 +193,15 @@ func (m *WebAuthnManager) FinishRegistration(ctx context.Context, user *WebAuthn
 	}
 
 	rec := WebAuthnCredentialRecord{
-		ID:           db.NewUUIDv7(),
-		UserID:       user.ID,
-		CredentialID: append([]byte(nil), cred.ID...),
-		PublicKey:    append([]byte(nil), cred.PublicKey...),
-		SignCount:    cred.Authenticator.SignCount,
-		Name:         name,
-		CreatedAt:    m.now().UTC(),
+		ID:             db.NewUUIDv7(),
+		UserID:         user.ID,
+		CredentialID:   append([]byte(nil), cred.ID...),
+		PublicKey:      append([]byte(nil), cred.PublicKey...),
+		SignCount:      cred.Authenticator.SignCount,
+		BackupEligible: cred.Flags.BackupEligible,
+		BackupState:    cred.Flags.BackupState,
+		Name:           name,
+		CreatedAt:      m.now().UTC(),
 	}
 	if err := m.store.SaveCredential(ctx, rec); err != nil {
 		return nil, fmt.Errorf("auth: save webauthn credential: %w", err)
@@ -196,7 +223,7 @@ func (m *WebAuthnManager) BeginLogin(ctx context.Context, user *WebAuthnUser) (s
 	}
 	user.Credentials = creds
 
-	assertion, session, err := m.wa.BeginLogin(user)
+	assertion, session, err := m.wa.BeginLogin(user, webauthn.WithUserVerification(protocol.VerificationRequired))
 	if err != nil {
 		return "", nil, fmt.Errorf("auth: begin webauthn login: %w", err)
 	}
@@ -205,7 +232,9 @@ func (m *WebAuthnManager) BeginLogin(ctx context.Context, user *WebAuthnUser) (s
 	if err != nil {
 		return "", nil, err
 	}
-	m.putSession(sessionID, session)
+	if err := m.putSession(sessionID, session); err != nil {
+		return "", nil, err
+	}
 	return sessionID, assertion, nil
 }
 
@@ -225,6 +254,9 @@ func (m *WebAuthnManager) FinishLogin(ctx context.Context, user *WebAuthnUser, s
 	if err != nil {
 		return nil, fmt.Errorf("auth: finish webauthn login: %w", err)
 	}
+	if cred.Authenticator.CloneWarning {
+		return nil, errors.New("auth: WebAuthn authenticator counter did not increase")
+	}
 	if err := m.store.UpdateCredentialSignCount(ctx, cred.ID, cred.Authenticator.SignCount, m.now().UTC()); err != nil {
 		return nil, fmt.Errorf("auth: update webauthn sign_count: %w", err)
 	}
@@ -241,7 +273,7 @@ func (m *WebAuthnManager) DeleteCredential(ctx context.Context, userID, credReco
 	return m.store.DeleteCredential(ctx, userID, credRecordID)
 }
 
-func (m *WebAuthnManager) putSession(id string, data *webauthn.SessionData) {
+func (m *WebAuthnManager) putSession(id string, data *webauthn.SessionData) error {
 	now := m.now()
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -250,7 +282,11 @@ func (m *WebAuthnManager) putSession(id string, data *webauthn.SessionData) {
 			delete(m.sessions, k)
 		}
 	}
+	if len(m.sessions) >= 4096 {
+		return ErrWebAuthnSessionsBusy
+	}
 	m.sessions[id] = ceremonyEntry{data: data, expiresAt: now.Add(m.ttl)}
+	return nil
 }
 
 func (m *WebAuthnManager) takeSession(id string) (*webauthn.SessionData, bool) {
@@ -334,7 +370,7 @@ func NewPGWebAuthnStore(pool *pgxpool.Pool) *PGWebAuthnStore {
 
 func (s *PGWebAuthnStore) ListCredentialsByUser(ctx context.Context, userID uuid.UUID) ([]WebAuthnCredentialRecord, error) {
 	const query = `
-SELECT id, user_id, credential_id, public_key, sign_count, name, created_at, last_used_at
+SELECT id, user_id, credential_id, public_key, sign_count, name, created_at, last_used_at, backup_eligible, backup_state
 FROM webauthn_credentials
 WHERE user_id = $1
 ORDER BY created_at DESC`
@@ -351,7 +387,7 @@ ORDER BY created_at DESC`
 			r         WebAuthnCredentialRecord
 			signCount int64
 		)
-		if err := rows.Scan(&r.ID, &r.UserID, &r.CredentialID, &r.PublicKey, &signCount, &r.Name, &r.CreatedAt, &r.LastUsedAt); err != nil {
+		if err := rows.Scan(&r.ID, &r.UserID, &r.CredentialID, &r.PublicKey, &signCount, &r.Name, &r.CreatedAt, &r.LastUsedAt, &r.BackupEligible, &r.BackupState); err != nil {
 			return nil, err
 		}
 		r.SignCount = uint32(signCount)
@@ -362,11 +398,11 @@ ORDER BY created_at DESC`
 
 func (s *PGWebAuthnStore) SaveCredential(ctx context.Context, rec WebAuthnCredentialRecord) error {
 	const query = `
-INSERT INTO webauthn_credentials (id, user_id, credential_id, public_key, sign_count, name, created_at, last_used_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`
+INSERT INTO webauthn_credentials (id, user_id, credential_id, public_key, sign_count, name, created_at, last_used_at, backup_eligible, backup_state)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`
 	_, err := s.pool.Exec(ctx, query,
 		rec.ID, rec.UserID, rec.CredentialID, rec.PublicKey,
-		int64(rec.SignCount), rec.Name, rec.CreatedAt, rec.LastUsedAt)
+		int64(rec.SignCount), rec.Name, rec.CreatedAt, rec.LastUsedAt, rec.BackupEligible, rec.BackupState)
 	return err
 }
 
@@ -375,7 +411,7 @@ func (s *PGWebAuthnStore) UpdateCredentialSignCount(ctx context.Context, credent
 UPDATE webauthn_credentials
 SET sign_count = $2,
     last_used_at = $3
-WHERE credential_id = $1`
+WHERE credential_id = $1 AND ($2 > sign_count OR ($2 = 0 AND sign_count = 0))`
 	tag, err := s.pool.Exec(ctx, query, credentialID, int64(signCount), lastUsedAt)
 	if err != nil {
 		return err

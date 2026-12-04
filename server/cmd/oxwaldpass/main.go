@@ -34,6 +34,7 @@ import (
 	"github.com/DesCaldnd/OxwaldPass/server/internal/vault"
 	"github.com/DesCaldnd/OxwaldPass/server/internal/web"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
@@ -48,7 +49,7 @@ var anonymousGRPCMethods = map[string]bool{
 	idv1.AuthService_PollQrLogin_FullMethodName:  true,
 }
 
-type ownerChecker func(ctx context.Context, userID uuid.UUID) bool
+type callerChecker func(ctx context.Context, userID, sessionID uuid.UUID, appID string) (bool, error)
 
 func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
@@ -204,14 +205,6 @@ func runServe(ctx context.Context) error {
 	notifyBotFallback := ecosystem.NewNotifyBotFallback(cfg.NotifyBotURL, ecosystem.DefaultFallbackTimeout, nil)
 	defer notifyBotFallback.Close()
 
-	notifySvc := ecosystem.NewNotifyService(
-		ecoStore,
-		ecosystem.WithNtfyClient(ntfyClient),
-		ecosystem.WithNotifyBotFallback(notifyBotFallback),
-	)
-	activitySvc := ecosystem.NewActivityService(ecoStore)
-	actionSvc := ecosystem.NewActionService(ecoStore, ecosystem.WithActionNotifyService(notifySvc))
-
 	adapter := newWebAdapter(
 		pool,
 		cfg,
@@ -224,30 +217,37 @@ func runServe(ctx context.Context) error {
 		pulseStore,
 		pulsePruner,
 	)
+	notifySvc := ecosystem.NewNotifyService(
+		ecoStore,
+		ecosystem.WithNtfyClient(ntfyClient),
+		ecosystem.WithNotifyBotFallback(notifyBotFallback),
+		ecosystem.WithNotifyActionDispatcher(registrationReviewDispatcher(adapter)),
+	)
+	adapter.registrationNotify = notifySvc
+	activitySvc := ecosystem.NewActivityService(ecoStore)
+	actionSvc := ecosystem.NewActionService(ecoStore, ecosystem.WithActionNotifyService(notifySvc))
 
+	if err := adapter.configurePasskeys(); err != nil {
+		return fmt.Errorf("init passkeys: %w", err)
+	}
 	authGRPC := auth.NewGRPCService(qrMgr, passportMgr, adapter, revocations)
 
 	webHandler, err := web.NewHandler(web.Dependencies{
-		Auth:      adapter,
-		Admin:     adapter,
-		Pulse:     adapter,
-		Readiness: adapter,
-		IssuerURL: cfg.IssuerURL,
-		PulseURL:  cfg.PulseURL,
+		Auth:       adapter,
+		Admin:      adapter,
+		Pulse:      adapter,
+		VaultUsage: adapter,
+		Readiness:  adapter,
+		IssuerURL:  cfg.IssuerURL,
+		PulseURL:   cfg.PulseURL,
 	})
 	if err != nil {
 		return fmt.Errorf("init web handler: %w", err)
 	}
 
-	isOwner := func(ctx context.Context, userID uuid.UUID) bool {
-		var owner bool
-		err := pool.QueryRow(ctx, `SELECT is_owner FROM users WHERE id = $1`, userID).Scan(&owner)
-		return err == nil && owner
-	}
-
 	grpcServer := grpc.NewServer(
-		grpc.ChainUnaryInterceptor(grpcUnaryAuthInterceptor(jwtMgr, isOwner)),
-		grpc.ChainStreamInterceptor(grpcStreamAuthInterceptor(jwtMgr, isOwner)),
+		grpc.ChainUnaryInterceptor(grpcUnaryAuthInterceptor(jwtMgr, adapter.checkActiveCaller)),
+		grpc.ChainStreamInterceptor(grpcStreamAuthInterceptor(jwtMgr, adapter.checkActiveCaller, revocations)),
 	)
 	idv1.RegisterAuthServiceServer(grpcServer, authGRPC)
 	idv1.RegisterUserServiceServer(grpcServer, usersSvc)
@@ -331,9 +331,9 @@ func newH2CHandler(grpcHandler http.Handler, httpHandler http.Handler) http.Hand
 	return h2c.NewHandler(newRootHandler(grpcHandler, httpHandler), &http2.Server{})
 }
 
-func grpcUnaryAuthInterceptor(jwtMgr *auth.JWTManager, isOwner ownerChecker) grpc.UnaryServerInterceptor {
+func grpcUnaryAuthInterceptor(jwtMgr *auth.JWTManager, checkCaller callerChecker) grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
-		enriched, err := authenticateGRPCContext(ctx, info.FullMethod, jwtMgr, isOwner)
+		enriched, err := authenticateGRPCContext(ctx, info.FullMethod, jwtMgr, checkCaller)
 		if err != nil {
 			return nil, err
 		}
@@ -341,13 +341,53 @@ func grpcUnaryAuthInterceptor(jwtMgr *auth.JWTManager, isOwner ownerChecker) grp
 	}
 }
 
-func grpcStreamAuthInterceptor(jwtMgr *auth.JWTManager, isOwner ownerChecker) grpc.StreamServerInterceptor {
+func grpcStreamAuthInterceptor(jwtMgr *auth.JWTManager, checkCaller callerChecker, revocations *auth.RevocationHub) grpc.StreamServerInterceptor {
 	return func(srv any, ss grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
-		enriched, err := authenticateGRPCContext(ss.Context(), info.FullMethod, jwtMgr, isOwner)
+		since := time.Now().UTC()
+		enriched, err := authenticateGRPCContext(ss.Context(), info.FullMethod, jwtMgr, checkCaller)
 		if err != nil {
 			return err
 		}
+		if principal, ok := oxwaldauth.FromContext(enriched); ok && revocations != nil {
+			ctx, cancel := context.WithCancel(enriched)
+			defer cancel()
+			events, unsubscribe := revocations.Subscribe(nil, &since)
+			defer unsubscribe()
+			go cancelOnCallerRevocation(ctx, cancel, principal, events)
+			enriched = ctx
+		}
 		return handler(srv, &wrappedServerStream{ServerStream: ss, ctx: enriched})
+	}
+}
+
+func cancelOnCallerRevocation(ctx context.Context, cancel context.CancelFunc, p *oxwaldauth.AuthPrincipal, events <-chan *idv1.RevocationEvent) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case event, open := <-events:
+			if !open {
+				return
+			}
+			if event.GetUserId() != p.UserID {
+				continue
+			}
+			switch event.GetKind() {
+			case idv1.RevocationKind_REVOCATION_KIND_USER:
+				cancel()
+				return
+			case idv1.RevocationKind_REVOCATION_KIND_DEVICE:
+				if p.DeviceID != "" && event.GetDeviceId() == p.DeviceID {
+					cancel()
+					return
+				}
+			case idv1.RevocationKind_REVOCATION_KIND_SESSION:
+				if p.SessionID != "" && event.GetSessionId() == p.SessionID {
+					cancel()
+					return
+				}
+			}
+		}
 	}
 }
 
@@ -360,7 +400,27 @@ func (w *wrappedServerStream) Context() context.Context {
 	return w.ctx
 }
 
-func authenticateGRPCContext(ctx context.Context, fullMethod string, jwtMgr *auth.JWTManager, isOwner ownerChecker) (context.Context, error) {
+func (w *wrappedServerStream) SendMsg(message any) error {
+	if err := w.ctx.Err(); err != nil {
+		return status.FromContextError(err).Err()
+	}
+	return w.ServerStream.SendMsg(message)
+}
+
+func (w *wrappedServerStream) RecvMsg(message any) error {
+	if err := w.ctx.Err(); err != nil {
+		return status.FromContextError(err).Err()
+	}
+	if err := w.ServerStream.RecvMsg(message); err != nil {
+		return err
+	}
+	if err := w.ctx.Err(); err != nil {
+		return status.FromContextError(err).Err()
+	}
+	return nil
+}
+
+func authenticateGRPCContext(ctx context.Context, fullMethod string, jwtMgr *auth.JWTManager, checkCaller callerChecker) (context.Context, error) {
 	rawToken := extractBearerFromGRPCMetadata(ctx)
 	if rawToken == "" {
 		if anonymousGRPCMethods[fullMethod] {
@@ -376,10 +436,29 @@ func authenticateGRPCContext(ctx context.Context, fullMethod string, jwtMgr *aut
 	if err != nil {
 		return nil, status.Errorf(codes.Unauthenticated, "invalid access token: %v", err)
 	}
+	tier := oxwaldauth.ParseAppTier(claims.AppTier)
+	if !anonymousGRPCMethods[fullMethod] && tier != oxwaldauth.TierEcosystem {
+		return nil, status.Error(codes.PermissionDenied, "ecosystem access token required")
+	}
 
 	appID := claims.Azp
 	if appID == "" {
 		appID = claims.Audience
+	}
+	uid, userErr := uuid.Parse(claims.Subject)
+	owner := false
+	if !anonymousGRPCMethods[fullMethod] && checkCaller != nil {
+		sid, sessionErr := uuid.Parse(claims.SessionID)
+		if userErr != nil || sessionErr != nil || appID == "" {
+			return nil, status.Error(codes.Unauthenticated, "invalid session claims")
+		}
+		owner, err = checkCaller(ctx, uid, sid, appID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, status.Error(codes.Unauthenticated, "session no longer active")
+		}
+		if err != nil {
+			return nil, status.Error(codes.Unavailable, "session verification unavailable")
+		}
 	}
 	teams := make(map[string]oxwaldauth.Role, len(claims.Teams))
 	for id, role := range claims.Teams {
@@ -390,7 +469,7 @@ func authenticateGRPCContext(ctx context.Context, fullMethod string, jwtMgr *aut
 		DeviceID:  claims.DeviceID,
 		SessionID: claims.SessionID,
 		AppID:     appID,
-		AppTier:   oxwaldauth.ParseAppTier(claims.AppTier),
+		AppTier:   tier,
 		Email:     claims.Email,
 		FamilyID:  claims.FamilyID,
 		Teams:     teams,
@@ -398,38 +477,29 @@ func authenticateGRPCContext(ctx context.Context, fullMethod string, jwtMgr *aut
 	}
 	ctx = oxwaldauth.WithPrincipal(ctx, principal)
 
-	if uid, err := uuid.Parse(claims.Subject); err == nil {
+	if userErr == nil {
 		var did uuid.UUID
 		if claims.DeviceID != "" {
 			did, _ = uuid.Parse(claims.DeviceID)
 		}
-		owner := false
-		if isOwner != nil {
-			owner = isOwner(ctx, uid)
-		}
-		tier := strings.ToUpper(strings.TrimSpace(claims.AppTier))
-		if tier == "" {
-			tier = string(oxwaldauth.TierExternal)
-		}
-
 		ctx = pulse.WithCaller(ctx, pulse.Caller{
 			UserID:   uid,
 			AppID:    appID,
 			DeviceID: did,
-			Tier:     tier,
+			Tier:     string(tier),
 			IsOwner:  owner,
 		})
 		ctx = vault.WithCaller(ctx, vault.Caller{
 			UserID:  uid,
 			AppID:   appID,
-			Tier:    tier,
+			Tier:    string(tier),
 			IsOwner: owner,
 		})
 		ctx = ecosystem.WithCaller(ctx, ecosystem.Caller{
 			UserID:   uid,
 			AppID:    appID,
 			DeviceID: did,
-			Tier:     tier,
+			Tier:     string(tier),
 			IsOwner:  owner,
 		})
 	}

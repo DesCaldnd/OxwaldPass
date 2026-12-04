@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/url"
@@ -39,7 +40,8 @@ type Config struct {
 	HDDStorageDir string
 	RedisURL      string
 
-	SigningKeySeed string
+	SigningKeySeed        string
+	WebAuthnAndroidSHA256 string
 
 	SessionSlidingDays  int
 	AccessTokenTTLMin   int
@@ -102,6 +104,9 @@ func LoadFrom(lookup func(string) (string, bool)) (Config, error) {
 	if v, ok := lookup("SIGNING_KEY_SEED"); ok {
 		cfg.SigningKeySeed = strings.TrimSpace(v)
 	}
+	if v, ok := lookup("WEBAUTHN_ANDROID_SHA256"); ok {
+		cfg.WebAuthnAndroidSHA256 = strings.TrimSpace(v)
+	}
 
 	var err error
 	if cfg.SessionSlidingDays, err = parseIntEnv(lookup, "SESSION_SLIDING_DAYS", cfg.SessionSlidingDays); err != nil {
@@ -146,6 +151,12 @@ func (c Config) Validate() error {
 	}
 	if err := validateHTTPURL("ISSUER_URL", c.IssuerURL); err != nil {
 		errs = append(errs, err)
+	}
+	if c.WebAuthnAndroidSHA256 != "" {
+		digest, err := hex.DecodeString(strings.ReplaceAll(c.WebAuthnAndroidSHA256, ":", ""))
+		if err != nil || len(digest) != 32 {
+			errs = append(errs, errors.New("WEBAUTHN_ANDROID_SHA256 must encode a 32-byte certificate fingerprint"))
+		}
 	}
 	if err := validateHTTPURL("PULSE_URL", c.PulseURL); err != nil {
 		errs = append(errs, err)

@@ -195,6 +195,10 @@ func (s *GRPCService) SubscribeRevocations(req *idv1.SubscribeRevocationsRequest
 	if s.revocations == nil {
 		return status.Error(codes.Unimplemented, "revocations not configured")
 	}
+	principal, ok := oxwaldauth.FromContext(stream.Context())
+	if !ok || principal == nil || principal.UserID == "" {
+		return status.Error(codes.Unauthenticated, "authentication required")
+	}
 
 	var since *time.Time
 	if req != nil && req.GetSince() != nil {
@@ -212,6 +216,9 @@ func (s *GRPCService) SubscribeRevocations(req *idv1.SubscribeRevocationsRequest
 		case ev, ok := <-ch:
 			if !ok {
 				return nil
+			}
+			if ev.GetUserId() != principal.UserID {
+				continue
 			}
 			if err := stream.Send(&idv1.SubscribeRevocationsResponse{Event: ev}); err != nil {
 				return err

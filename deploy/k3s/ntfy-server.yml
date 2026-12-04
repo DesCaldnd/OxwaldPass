@@ -1,0 +1,13 @@
+listen-http: ':2586'
+behind-proxy: true
+cache-file: /var/cache/ntfy/cache.db
+cache-duration: 24h
+auth-file: /var/cache/ntfy/user.db
+auth-default-access: deny-all
+auth-access:
+  - 'publisher:*:wo'
+enable-signup: false
+require-login: true
+enable-login: true
+# Keep the topic discovery endpoint available for UnifiedPush. Browser clients
+# use OxwaldPass as their UI because ntfy's own UI does not support a subpath.

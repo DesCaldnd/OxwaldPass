@@ -1,9 +1,22 @@
 package config
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
+
+func TestAndroidFingerprintConfiguration(t *testing.T) {
+	const key = "WEBAUTHN_ANDROID_SHA256"
+	fingerprint := strings.TrimSuffix(strings.Repeat("AB:", 32), ":")
+	got, err := LoadFrom(mapLookup(map[string]string{key: fingerprint}))
+	if err != nil || got.WebAuthnAndroidSHA256 != fingerprint {
+		t.Fatalf("valid fingerprint rejected: %v", err)
+	}
+	if _, err := LoadFrom(mapLookup(map[string]string{key: "AA:ZZ"})); err == nil {
+		t.Fatal("invalid fingerprint accepted")
+	}
+}
 
 func mapLookup(env map[string]string) func(string) (string, bool) {
 	return func(k string) (string, bool) {

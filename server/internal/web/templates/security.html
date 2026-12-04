@@ -1,0 +1,27 @@
+{{define "content"}}
+<h1 style="font-size:24px;font-weight:700">Безопасность</h1>
+<div class="card inset mt16">
+  <h2 style="font-size:18px">Добавить passkey</h2>
+  <p class="t-sub mt6">Подтвердите текущий пароль и второй фактор, если он включён.</p>
+  <div id="passkey-status" class="alert hidden mt12" role="status" aria-live="polite"></div>
+  <form id="passkey-register" class="col gap12 mt16" method="post" action="/pass/security">
+    <div>
+      <label class="field-label" for="passkey-name">Название ключа</label>
+      <input class="input" id="passkey-name" name="name" type="text" maxlength="120">
+    </div>
+    <div>
+      <label class="field-label" for="passkey-password">Текущий пароль</label>
+      <input class="input" id="passkey-password" name="password" type="password" autocomplete="current-password" required>
+    </div>
+    {{if .User.TOTPEnabled}}
+    <div>
+      <label class="field-label" for="passkey-totp">Код 2FA или код восстановления</label>
+      <input class="input mono" id="passkey-totp" name="totp_code" type="text" autocomplete="one-time-code" maxlength="32" required>
+    </div>
+    {{end}}
+    <button class="btn primary block" type="submit">Добавить passkey</button>
+  </form>
+</div>
+<a href="/pulse" class="mt16" style="display:inline-block">К панели OxwaldPulse →</a>
+<script src="/pass/assets/passkeys.js" defer></script>
+{{end}}
