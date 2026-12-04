@@ -69,6 +69,8 @@ class SecureSessionStorage implements SessionStorage {
 
   static const _storage = FlutterSecureStorage(
     aOptions: AndroidOptions(encryptedSharedPreferences: true),
+    // macOS builds without an Apple team use the login Keychain.
+    mOptions: MacOsOptions(useDataProtectionKeyChain: false),
   );
 
   String _key(String issuer) => 'ru.oxwald.pass.session:$issuer';

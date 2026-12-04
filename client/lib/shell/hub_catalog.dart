@@ -29,6 +29,7 @@ class PassHubCatalog implements HubCatalog {
     'android' => DevicePlatform.DEVICE_PLATFORM_ANDROID,
     'windows' => DevicePlatform.DEVICE_PLATFORM_WINDOWS,
     'linux' => DevicePlatform.DEVICE_PLATFORM_LINUX,
+    'macos' => DevicePlatform.DEVICE_PLATFORM_MACOS,
     _ => DevicePlatform.DEVICE_PLATFORM_UNSPECIFIED,
   };
 
