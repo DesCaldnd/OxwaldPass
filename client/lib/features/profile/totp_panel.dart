@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:oxwald_design/oxwald_design.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/pass_api.dart';
 import '../auth/passkey_client.dart';
@@ -21,6 +23,26 @@ class TotpPanel extends StatelessWidget {
         builder: (_) => _TotpWizard(api: api, disabling: enabled),
       );
 
+  Future<void> _openSecurityPage(BuildContext context) async {
+    final issuer = api.issuer;
+    var opened = false;
+    try {
+      opened = await launchUrl(
+        issuer.replace(pathSegments: [...issuer.pathSegments, 'security']),
+        mode: LaunchMode.externalApplication,
+      );
+    } on Exception {
+      // An unavailable browser and a rejected launch use the same message.
+    }
+    if (!opened && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Не удалось открыть страницу безопасности в браузере.'),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) => OxwaldGroupedList(
     header: 'Безопасность',
@@ -35,7 +57,16 @@ class TotpPanel extends StatelessWidget {
         onTap: () => _openWizard(context),
       ),
       if (PasskeyClient.supported)
-        EnrollmentTile(api: api, totpEnabled: enabled),
+        EnrollmentTile(api: api, totpEnabled: enabled)
+      else if (defaultTargetPlatform == TargetPlatform.macOS &&
+          api.issuer.scheme == 'https')
+        OxwaldListTile(
+          title: 'Добавить ключ доступа',
+          subtitle: 'Открыть страницу безопасности в браузере',
+          leading: const OxwaldIconTile(icon: Icons.key_rounded),
+          trailing: const Icon(Icons.open_in_new_rounded),
+          onTap: () => _openSecurityPage(context),
+        ),
     ],
   );
 }

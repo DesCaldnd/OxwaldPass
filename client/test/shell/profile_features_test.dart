@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oxwald_design/oxwald_design.dart';
 import 'package:oxwald_pass/core/pass_api.dart';
 import 'package:oxwald_pass/features/devices/devices_screen.dart';
 import 'package:oxwald_pass/features/profile/admin_screen.dart';
+import 'package:oxwald_pass/features/profile/totp_panel.dart';
 import 'package:oxwald_pass/features/profile/vault_panel.dart';
 import 'package:oxwald_proto/oxwald_proto.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -116,6 +118,43 @@ Future<void> _open(WidgetTester tester, Widget child) async {
 }
 
 void main() {
+  testWidgets(
+    'macOS passkey enrollment opens the issuer security page in a browser',
+    (tester) async {
+      final api = PassApi(
+        issuer: Uri.parse('https://account.example.test/pass'),
+      );
+      addTearDown(api.close);
+      const channel = MethodChannel('plugins.flutter.io/url_launcher');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final calls = <MethodCall>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        return false;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await _open(tester, TotpPanel(api: api, enabled: false));
+
+      await tester.tap(find.text('Добавить ключ доступа'));
+      await tester.pumpAndSettle();
+
+      final call = calls.single;
+      expect(call.method, 'launch');
+      expect(
+        call.arguments,
+        containsPair('url', 'https://account.example.test/pass/security'),
+      );
+      expect(call.arguments, containsPair('useWebView', false));
+      expect(call.arguments, containsPair('useSafariVC', false));
+      expect(call.arguments, containsPair('headers', isEmpty));
+      expect(
+        find.text('Не удалось открыть страницу безопасности в браузере.'),
+        findsOneWidget,
+      );
+    },
+    variant: TargetPlatformVariant({TargetPlatform.macOS}),
+  );
+
   testWidgets('owner changes mode and approves a registration request', (
     tester,
   ) async {
