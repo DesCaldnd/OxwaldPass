@@ -1,0 +1,114 @@
+{{define "content"}}
+<div class="page-head">
+  <div>
+    <h1>OxwaldPulse</h1>
+    <p>Единая аналитика экосистемы, суточные агрегаты и контроль квот хранилища</p>
+  </div>
+  <div class="row gap8">
+    <span class="pill violet">{{if .Dashboard.ContextLabel}}{{.Dashboard.ContextLabel}}{{else}}Личное{{end}}</span>
+    <span class="pill neutral mono">{{.Dashboard.ActiveApps}} прил. · {{.Dashboard.TotalEvents}} соб.</span>
+  </div>
+</div>
+
+<div class="chips" style="margin-bottom:18px">
+  <a href="/pulse?period=week" class="chip {{if eq .Period "week"}}on{{end}}">Неделя</a>
+  <a href="/pulse?period=month" class="chip {{if eq .Period "month"}}on{{end}}">Месяц</a>
+  <a href="/pulse?period=year" class="chip {{if eq .Period "year"}}on{{end}}">Год</a>
+</div>
+
+{{if .Dashboard.SummaryMetrics}}
+<div class="grid-3">
+  {{range .Dashboard.SummaryMetrics}}
+  <div class="card glow">
+    <div class="t-over">{{.Label}}</div>
+    <div class="t-big mt6" style="{{if .AccentHex}}color:{{.AccentHex}}{{end}}">{{.Value}}</div>
+    {{if .Sublabel}}<div class="t-sub mt6">{{.Sublabel}}</div>{{end}}
+  </div>
+  {{end}}
+</div>
+{{end}}
+
+<div class="grid-2 mt16">
+  <!-- Activity Chart -->
+  <section class="card">
+    <div class="row between">
+      <div>
+        <div class="t-over">Активность по дням</div>
+        <div class="t-title mt6">Стек-график приложений</div>
+      </div>
+      <span class="t-sub mono">{{.Period}}</span>
+    </div>
+    {{if .Dashboard.DailySeries}}
+    <div style="display:flex;align-items:flex-end;gap:10px;height:140px;margin-top:18px;padding:0 4px">
+      {{range .Dashboard.DailySeries}}
+      <div style="flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:6px">
+        <div style="width:100%;height:112px;display:flex;flex-direction:column-reverse;gap:2px;border-radius:8px;overflow:hidden;background:var(--track);{{if .IsToday}}box-shadow:0 0 0 2px var(--accent);{{end}}">
+          {{range .Segments}}
+          <div style="height:{{printf "%.0f" .Percent}}%;background:{{if .AccentHex}}{{.AccentHex}}{{else}}var(--accent){{end}}" title="{{.AppName}}"></div>
+          {{end}}
+        </div>
+        <span class="mono" style="font-size:11px;color:{{if .IsToday}}var(--accent){{else}}var(--text4){{end}}">{{.Label}}</span>
+      </div>
+      {{end}}
+    </div>
+    {{else}}
+    <p class="t-sub mt16">Нет данных за выбранный период.</p>
+    {{end}}
+  </section>
+
+  <!-- Storage Quota Progress Bars -->
+  <section class="card">
+    <div class="row between">
+      <div>
+        <div class="t-over">Хранилище OxwaldPulse</div>
+        <div class="t-title mt6">Квоты (Global / App / User)</div>
+      </div>
+      <span class="pill ok">Автоочистка 90%→75%</span>
+    </div>
+    <div class="col gap12 mt16">
+      {{range .Dashboard.Quotas}}
+      <div>
+        <div class="row between" style="font-size:13px">
+          <span>
+            <span class="pill neutral" style="height:20px;font-size:10.5px;margin-right:6px">{{.ScopeType}}</span>
+            {{if .Label}}{{.Label}}{{else}}{{.ScopeID}}{{end}}
+          </span>
+          <span class="mono t-sub">{{formatBytes .UsedBytes}} / {{formatBytes .MaxBytes}} ({{percent .UsedBytes .MaxBytes}}%)</span>
+        </div>
+        <div class="bar mt6"><i style="width:{{percent .UsedBytes .MaxBytes}}%"></i></div>
+      </div>
+      {{else}}
+      <p class="t-sub">Квоты не заданы.</p>
+      {{end}}
+    </div>
+  </section>
+</div>
+
+<!-- App Breakdown -->
+<section class="card mt16">
+  <div class="row between" style="margin-bottom:12px">
+    <div>
+      <div class="t-over">Детализация по приложениям</div>
+      <div class="t-title mt6">События и занятый объём</div>
+    </div>
+    <span class="pill neutral">{{len .Dashboard.Apps}} прил.</span>
+  </div>
+  <div class="list">
+    {{range .Dashboard.Apps}}
+    <div class="li">
+      <div style="width:12px;height:36px;border-radius:6px;background:{{if .AccentHex}}{{.AccentHex}}{{else}}var(--accent){{end}};flex:none"></div>
+      <div class="grow">
+        <div style="font-size:14.5px;font-weight:600">{{.Name}} <span class="mono t-sub" style="font-size:12px">({{.AppID}})</span></div>
+        <div class="t-sub" style="font-size:12.5px">{{.Headline}}{{if .Subline}} · {{.Subline}}{{end}}</div>
+      </div>
+      <div style="text-align:right;min-width:130px">
+        <div class="mono" style="font-size:13px;font-weight:600">{{.EventsCount}} соб.</div>
+        <div class="mono t-sub" style="font-size:11.5px">{{formatBytes .BytesUsed}}{{if gt .QuotaBytes 0}} / {{formatBytes .QuotaBytes}}{{end}}</div>
+      </div>
+    </div>
+    {{else}}
+    <div class="li"><span class="t-sub">Нет активности приложений за выбранный период.</span></div>
+    {{end}}
+  </div>
+</section>
+{{end}}

@@ -1,0 +1,76 @@
+name: oxwald_pass
+description: Native OxwaldPass hub and OxwaldPulse client.
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.11.0
+  flutter: ">=3.41.0"
+
+dependencies:
+  crypto: ^3.0.6
+  desktop_drop: ^0.7.0
+  file_selector: ^1.1.0
+  flutter:
+    sdk: flutter
+  flutter_secure_storage: ^9.2.4
+  grpc: ^4.0.1
+  http: ^1.2.2
+  mobile_scanner: ^7.5.0
+  mime: ^2.0.0
+  oxwald_auth:
+    git:
+      url: https://github.com/DesCaldnd/OxwaldApi.git
+      ref: master
+      path: dart/oxwald_auth
+  oxwald_design:
+    git:
+      url: https://github.com/DesCaldnd/OxwaldDesign.git
+      ref: master
+  oxwald_intents:
+    git:
+      url: https://github.com/DesCaldnd/OxwaldApi.git
+      ref: master
+      path: dart/oxwald_intents
+  oxwald_p2p:
+    git:
+      url: https://github.com/DesCaldnd/OxwaldApi.git
+      ref: master
+      path: dart/oxwald_p2p
+  oxwald_proto:
+    git:
+      url: https://github.com/DesCaldnd/OxwaldApi.git
+      ref: master
+      path: dart/oxwald_proto
+  oxwald_pulse:
+    git:
+      url: https://github.com/DesCaldnd/OxwaldApi.git
+      ref: master
+      path: dart/oxwald_pulse
+  oxwald_vault:
+    git:
+      url: https://github.com/DesCaldnd/OxwaldApi.git
+      ref: master
+      path: dart/oxwald_vault
+  package_info_plus: ^9.0.1
+  passkeys: ^2.24.2
+  path_provider: ^2.1.5
+  pub_semver: ^2.2.0
+  qr_flutter: ^4.1.0
+  url_launcher: ^6.3.1
+
+# SDK subpackages currently refer to the sibling proto package by path.
+dependency_overrides:
+  oxwald_proto:
+    git:
+      url: https://github.com/DesCaldnd/OxwaldApi.git
+      ref: master
+      path: dart/oxwald_proto
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

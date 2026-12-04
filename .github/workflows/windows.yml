@@ -1,0 +1,63 @@
+name: Build Windows installer
+on:
+  workflow_call:
+    inputs:
+      release-version:
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: client
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: '3.47.9'
+          channel: stable
+          cache: true
+      - name: Build Windows x64
+        env:
+          RELEASE_VERSION: ${{ inputs.release-version }}
+        run: |
+          flutter pub get --enforce-lockfile
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          flutter test --no-pub
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $version = $env:RELEASE_VERSION
+          if (-not $version) {
+            $version = ((Select-String '^version:\s+([^+\s]+)' pubspec.yaml).Matches[0]).Groups[1].Value
+          }
+          flutter build windows --release --no-pub --build-name $version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Add-Content -Path $env:GITHUB_ENV -Value "INSTALLER_VERSION=$version"
+      - name: Compile Inno Setup installer
+        run: |
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
+          if (-not (Test-Path -LiteralPath $compiler)) {
+            throw 'Inno Setup 6 is missing from the runner.'
+          }
+          $buildDir = (Resolve-Path 'build/windows/x64/runner/Release').Path
+          $outDir = Join-Path $env:RUNNER_TEMP 'oxwald-artifacts'
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+          & $compiler "/DAppVersion=$env:INSTALLER_VERSION" "/DBuildDir=$buildDir" "/O$outDir" 'windows/installer/oxwaldpass.iss'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Move-Item -LiteralPath (Join-Path $outDir 'OxwaldPass-Setup.exe') -Destination (Join-Path $outDir 'OxwaldPass-windows-x64.exe')
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        if: inputs.release-version != ''
+        with:
+          name: windows-release
+          path: ${{ runner.temp }}/oxwald-artifacts/OxwaldPass-windows-x64.exe
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true

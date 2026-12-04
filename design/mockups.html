@@ -3,40 +3,45 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OxwaldPass — макеты</title>
+<title>OxwaldPass — мобильные макеты (390×844)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-/* ============ ТОКЕНЫ ============ */
+/* ============ ТОКЕНЫ OxwaldDesign ============ */
 :root{
-  /* фон — общий для экосистемы (глубокий фиолетовый, как у Player/Food) */
+  /* фон — общий для экосистемы */
   --bg:#0F0C1D; --bgGlow:#1C1640;
   --surface1:#17142A; --surface2:#1F1B35; --sheet:#1A1730; --sheetTile:#26213F;
   --divider:#2A2542; --track:#2C2745; --outline:#4A4466; --grabber:#3A3552;
   /* текст */
   --text:#F2F1F5; --text2:#D6D4DE; --text3:#A9A5BC; --text4:#8A85A3; --text5:#6E6A85;
-  /* акцент OxwaldPass — мята (передний план) */
+  /* акцент OxwaldPass — мята */
   --accent:#5EEAD4; --accentStrong:#2DD4BF; --accentLight:#A7F3E8;
   --accentTint:#143533; --accentTint2:#1B4440; --onAccent:#06201C;
   /* вторичный — фиолетовый экосистемы */
   --violet:#A79BFF; --violetLight:#C6BEFF; --violetTint:#2A2448; --onViolet:#D6D0FF;
   /* семантика */
-  --amber:#FFB86B; --amberTint:#3A2E1C; --danger:#F87171; --dangerTint:#3D1F23; --ok:#3DD68C;
+  --amber:#FFB86B; --amberTint:#3A2E1C; --danger:#F87171; --dangerTint:#3D1F23;
+  --ok:#3DD68C; --okTint:#133429;
   /* цвета приложений */
   --appPlayer:#A79BFF; --appFood:#9F67FF; --appBuffer:#7C86FF; --appTorrent:#5B8CFF;
-  --appABook:#F0A44B; --appChat:#F472B6; --appOxl:#3D7BF0;
+  --appABook:#F0A44B; --appIBook:#FB7185; --appAudio:#38BDF8; --appChat:#F472B6; --appOxl:#3D7BF0;
   --r-card:18px; --r-tile:14px; --r-chip:999px;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:Onest,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#09080F;color:var(--text);
   -webkit-font-smoothing:antialiased;padding:40px 32px 80px}
-header.page{max-width:1700px;margin:0 auto 36px;display:flex;align-items:center;gap:18px}
-header.page svg{width:56px;height:56px}
+.mono{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}
+header.page{max-width:1700px;margin:0 auto 24px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+header.page svg{width:56px;height:56px;flex:none}
 header.page h1{font-size:28px;font-weight:700;letter-spacing:-.3px}
 header.page p{color:var(--text3);font-size:14px;margin-top:2px}
 .palette{display:flex;gap:8px;margin-left:auto;flex-wrap:wrap}
 .sw{display:flex;align-items:center;gap:6px;background:#14121F;border:1px solid #221F33;border-radius:10px;padding:6px 10px;font-size:12px;color:var(--text3)}
 .sw i{width:14px;height:14px;border-radius:4px;display:block}
+.toc{max-width:1700px;margin:0 auto 32px;display:flex;gap:8px;flex-wrap:wrap}
+.toc a{font-size:12.5px;color:var(--text3);text-decoration:none;background:#14121F;border:1px solid #221F33;padding:6px 11px;border-radius:999px;transition:border-color .15s,color .15s}
+.toc a:hover{border-color:var(--accent);color:var(--accentLight)}
 .grid{max-width:1700px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fill,390px);gap:40px 32px;justify-content:center}
 .cap{font-size:13px;color:var(--text4);margin:0 0 10px 4px}
 .cap b{color:var(--text2);font-weight:600}
@@ -48,74 +53,91 @@ header.page p{color:var(--text3);font-size:14px;margin-top:2px}
 .status{height:44px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 26px;font-size:14px;font-weight:600;color:var(--text)}
 .status span:last-child{letter-spacing:2px;font-size:11px;color:var(--text2)}
 .body{flex:1;overflow:hidden;padding:8px 20px 0}
-.appbar{display:flex;align-items:center;justify-content:space-between;margin:10px 0 18px}
-.appbar h2{font-size:26px;font-weight:700;letter-spacing:-.3px}
-.iconbtn{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:var(--text2)}
+.appbar{display:flex;align-items:center;justify-content:space-between;margin:8px 0 14px}
+.appbar h2{font-size:25px;font-weight:700;letter-spacing:-.3px}
+.iconbtn{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:var(--text2);flex:none}
 .iconbtn.fill{background:var(--surface2)}
-.ic{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ic{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ic.sm{width:17px;height:17px}
 
 /* ============ КОМПОНЕНТЫ ============ */
-.card{background:var(--surface1);border-radius:var(--r-card);padding:16px}
+.card{background:var(--surface1);border-radius:var(--r-card);padding:15px}
 .card.inset{background:transparent;border:1px solid var(--divider)}
 .card.accent{background:linear-gradient(135deg,#17322F 0%,#1B1834 100%);border:1px solid #21423F}
 .card.violet{background:#221E33}
+.card.wrapped{background:linear-gradient(145deg,#1D1645 0%,#132D34 55%,#1E1438 100%);border:1px solid #2B3B4F}
 .row{display:flex;align-items:center;gap:12px}
 .between{justify-content:space-between}
 .col{display:flex;flex-direction:column}
-.gap8{gap:8px}.gap10{gap:10px}.gap12{gap:12px}
-.mt8{margin-top:8px}.mt10{margin-top:10px}.mt12{margin-top:12px}.mt16{margin-top:16px}.mt20{margin-top:20px}.mt24{margin-top:24px}
-.t-title{font-size:16px;font-weight:600}
+.gap6{gap:6px}.gap8{gap:8px}.gap10{gap:10px}.gap12{gap:12px}
+.mt6{margin-top:6px}.mt8{margin-top:8px}.mt10{margin-top:10px}.mt12{margin-top:12px}.mt14{margin-top:14px}.mt16{margin-top:16px}.mt20{margin-top:20px}.mt24{margin-top:24px}
+.t-title{font-size:15.5px;font-weight:600}
 .t-body{font-size:14px;color:var(--text2)}
-.t-sub{font-size:13px;color:var(--text3)}
-.t-over{font-size:11.5px;color:var(--text4);text-transform:uppercase;letter-spacing:.8px;font-weight:600}
+.t-sub{font-size:12.5px;color:var(--text3)}
+.t-over{font-size:11px;color:var(--text4);text-transform:uppercase;letter-spacing:.8px;font-weight:600}
 .t-big{font-size:26px;font-weight:700;letter-spacing:-.4px}
 .accentText{color:var(--accent)}
-.btn{height:52px;border-radius:16px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:15.5px;font-weight:600;border:none;width:100%}
+.btn{height:50px;border-radius:16px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:15px;font-weight:600;border:none;width:100%;font-family:inherit;cursor:default}
 .btn.primary{background:var(--accent);color:var(--onAccent)}
 .btn.tonal{background:var(--accentTint);color:var(--accentLight)}
 .btn.neutral{background:var(--surface2);color:var(--text)}
-.btn.ghost{background:transparent;color:var(--text3);height:44px}
+.btn.ghost{background:transparent;color:var(--text3);height:42px}
 .btn.danger{background:var(--dangerTint);color:#FCA5A5}
-.btn.sm{height:38px;border-radius:12px;font-size:13.5px;width:auto;padding:0 14px}
-.chips{display:flex;gap:8px;flex-wrap:wrap}
-.chip{height:36px;padding:0 14px;border-radius:var(--r-chip);background:var(--surface2);font-size:13.5px;color:var(--text2);display:flex;align-items:center;gap:6px;font-weight:500}
-.chip.on{background:var(--text);color:#0F0C1D}
-.pill{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:500;background:var(--accentTint);color:var(--accentLight)}
+.btn.sm{height:36px;border-radius:12px;font-size:13px;width:auto;padding:0 13px}
+.btn.xs{height:30px;border-radius:10px;font-size:12px;width:auto;padding:0 10px}
+.chips{display:flex;gap:7px;flex-wrap:wrap}
+.chip{height:34px;padding:0 13px;border-radius:var(--r-chip);background:var(--surface2);font-size:13px;color:var(--text2);display:inline-flex;align-items:center;gap:6px;font-weight:500}
+.chip.on{background:var(--text);color:#0F0C1D;font-weight:600}
+.chip.mint{background:var(--accentTint);color:var(--accentLight)}
+.seg{display:grid;background:var(--surface2);border-radius:13px;padding:3px;gap:3px}
+.seg.c2{grid-template-columns:1fr 1fr}
+.seg.c3{grid-template-columns:1fr 1fr 1fr}
+.seg span{height:32px;border-radius:10px;display:grid;place-items:center;font-size:12.5px;font-weight:500;color:var(--text3)}
+.seg span.on{background:var(--accentTint2);color:var(--accentLight);font-weight:600;box-shadow:inset 0 0 0 1px rgba(94,234,212,.25)}
+.pill{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 9px;border-radius:999px;font-size:11.5px;font-weight:500;background:var(--accentTint);color:var(--accentLight);white-space:nowrap}
 .pill.amber{background:var(--amberTint);color:#FFD3A1}
 .pill.violet{background:var(--violetTint);color:var(--onViolet)}
 .pill.red{background:var(--dangerTint);color:#FCA5A5}
-.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
-.field{height:52px;border-radius:14px;background:var(--surface2);border:1px solid var(--track);display:flex;align-items:center;padding:0 16px;font-size:15px;color:var(--text4);gap:10px}
+.pill.ok{background:var(--okTint);color:#86EFAC}
+.pill.neutral{background:var(--surface2);color:var(--text3)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--ok);flex:none}
+.field{height:48px;border-radius:14px;background:var(--surface2);border:1px solid var(--track);display:flex;align-items:center;padding:0 14px;font-size:14.5px;color:var(--text4);gap:10px}
 .field.focus{border-color:var(--accent);color:var(--text)}
 .list{background:var(--surface1);border-radius:var(--r-card);overflow:hidden}
-.li{display:flex;align-items:center;gap:12px;padding:13px 16px;border-top:1px solid var(--divider)}
+.li{display:flex;align-items:center;gap:12px;padding:11px 14px;border-top:1px solid var(--divider)}
 .li:first-child{border-top:none}
 .li .grow{flex:1;min-width:0}
-.li .t{font-size:15px;font-weight:500}
-.li .s{font-size:12.5px;color:var(--text3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.li .t{font-size:14.5px;font-weight:500}
+.li .s{font-size:12px;color:var(--text3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chev{color:var(--text5)}
-.switch{width:44px;height:26px;border-radius:13px;background:var(--grabber);position:relative;flex:none}
-.switch::after{content:"";position:absolute;width:20px;height:20px;border-radius:50%;background:#CFCBE3;top:3px;left:3px}
+.switch{width:42px;height:24px;border-radius:12px;background:var(--grabber);position:relative;flex:none}
+.switch::after{content:"";position:absolute;width:18px;height:18px;border-radius:50%;background:#CFCBE3;top:3px;left:3px}
 .switch.on{background:var(--accent)}
 .switch.on::after{left:21px;background:var(--onAccent)}
-.tile{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none;background:var(--surface2);color:var(--text2)}
+.tile{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;flex:none;background:var(--surface2);color:var(--text2)}
 .tile.mint{background:var(--accentTint);color:var(--accent)}
+.tile.amber{background:var(--amberTint);color:var(--amber)}
+.tile.violet{background:var(--violetTint);color:var(--violet)}
+.tile.red{background:var(--dangerTint);color:var(--danger)}
 
 /* иконки приложений */
 .app{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;flex:none;position:relative;
   background:linear-gradient(135deg,#231C4C,#130F27);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
 .app svg{width:26px;height:26px}
 .app.sm{width:36px;height:36px;border-radius:11px}.app.sm svg{width:20px;height:20px}
+.app.xs{width:26px;height:26px;border-radius:8px}.app.xs svg{width:15px;height:15px}
 .app.lg{width:64px;height:64px;border-radius:18px}.app.lg svg{width:34px;height:34px}
-.badge{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;border-radius:9px;background:var(--amber);color:#2A1A05;font-size:10.5px;font-weight:700;display:grid;place-items:center;padding:0 5px;box-shadow:0 0 0 2px var(--bg)}
+.badge{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;border-radius:9px;background:var(--amber);color:#2A1A05;font-size:10px;font-weight:700;display:grid;place-items:center;padding:0 5px;box-shadow:0 0 0 2px var(--bg)}
 .badge.mint{background:var(--accent);color:var(--onAccent)}
-.apps{display:grid;grid-template-columns:repeat(4,1fr);gap:16px 8px}
-.appcell{display:flex;flex-direction:column;align-items:center;gap:7px;font-size:12px;color:var(--text2);text-align:center}
-.appcell.soon{opacity:.45}
+.badge.violet{background:var(--violet);color:#0F0C1D}
+.apps{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 8px}
+.appcell{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11.5px;color:var(--text2);text-align:center}
+.appcell small{font-size:10px;color:var(--text4);margin-top:-3px}
+.appcell.soon{opacity:.52}
 
 /* нижняя навигация */
-.nav{height:78px;flex:none;border-top:1px solid #1E1A31;display:flex;justify-content:space-around;align-items:flex-start;padding-top:10px;background:rgba(15,12,29,.92)}
-.nav a{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11.5px;color:var(--text4);text-decoration:none;width:70px}
+.nav{height:76px;flex:none;border-top:1px solid #1E1A31;display:flex;justify-content:space-around;align-items:flex-start;padding-top:10px;background:rgba(15,12,29,.94)}
+.nav a{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;color:var(--text4);text-decoration:none;width:70px}
 .nav a.on{color:var(--text);font-weight:600}
 .nav a.on .ic{color:var(--accent)}
 .nav .ind{position:relative}
@@ -124,47 +146,57 @@ header.page p{color:var(--text3);font-size:14px;margin-top:2px}
 /* прогресс, графики */
 .bar{height:6px;border-radius:3px;background:var(--track);overflow:hidden}
 .bar i{display:block;height:100%;border-radius:3px}
-.chart{display:flex;align-items:flex-end;gap:7px;height:120px;margin-top:14px}
+.chart{display:flex;align-items:flex-end;gap:7px;height:84px;margin-top:10px}
 .chart .c{flex:1;display:flex;flex-direction:column-reverse;border-radius:6px;overflow:hidden;gap:2px}
 .chart .c i{display:block;width:100%}
-.axis{display:flex;justify-content:space-between;font-size:11px;color:var(--text4);margin-top:8px}
-.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;color:var(--text3);margin-top:12px}
+.axis{display:flex;justify-content:space-between;font-size:11px;color:var(--text4);margin-top:6px}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;color:var(--text3);margin-top:8px}
 .legend span{display:flex;align-items:center;gap:5px}
 .legend i{width:8px;height:8px;border-radius:2px;display:block}
 .stats3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.stat{background:var(--surface1);border-radius:16px;padding:12px 12px 14px}
-.stat b{font-size:22px;font-weight:700;display:block;letter-spacing:-.3px}
-.stat span{font-size:12px;color:var(--text3)}
+.stat{background:var(--surface1);border-radius:16px;padding:10px 12px}
+.stat b{font-size:21px;font-weight:700;display:block;letter-spacing:-.3px}
+.stat span{font-size:11.5px;color:var(--text3)}
 
 /* sheet */
-.scrim{position:absolute;inset:0;background:rgba(6,5,12,.62)}
-.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--sheet);border-radius:28px 28px 0 0;padding:10px 20px 30px}
-.grab{width:40px;height:5px;border-radius:3px;background:var(--grabber);margin:0 auto 18px}
+.scrim{position:absolute;inset:0;background:rgba(6,5,12,.66)}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--sheet);border-radius:28px 28px 0 0;padding:10px 20px 26px;box-shadow:0 -12px 40px rgba(0,0,0,.45)}
+.grab{width:40px;height:5px;border-radius:3px;background:var(--grabber);margin:0 auto 16px}
 .numbers{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.num{height:72px;border-radius:16px;background:var(--sheetTile);display:grid;place-items:center;font-size:30px;font-weight:700;letter-spacing:1px}
+.num{height:70px;border-radius:16px;background:var(--sheetTile);display:grid;place-items:center;font-size:28px;font-weight:700;letter-spacing:1px}
 .num.sel{background:var(--accentTint2);color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent)}
 
 /* лента уведомлений */
-.notif{background:var(--surface1);border-radius:var(--r-card);padding:14px 16px}
-.notif .head{display:flex;align-items:center;gap:10px}
-.notif .head .when{margin-left:auto;font-size:12px;color:var(--text4)}
-.notif .txt{font-size:14.5px;margin-top:10px;line-height:1.4}
-.notif .txt small{display:block;font-size:12.5px;color:var(--text3);margin-top:2px}
-.notif .acts{display:flex;gap:8px;margin-top:12px}
-.flow{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text3)}
+.notif{background:var(--surface1);border-radius:var(--r-card);padding:13px 15px}
+.notif .head{display:flex;align-items:center;gap:9px}
+.notif .head .when{margin-left:auto;font-size:11.5px;color:var(--text4)}
+.notif .txt{font-size:14px;margin-top:8px;line-height:1.38}
+.notif .txt small{display:block;font-size:12px;color:var(--text3);margin-top:2px}
+.notif .acts{display:flex;gap:8px;margin-top:10px}
+.flow{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--text3)}
 
-/* QR */
-.qr{width:184px;height:184px;border-radius:22px;background:#F2F1F5;padding:14px;margin:0 auto;display:grid;grid-template-columns:repeat(21,1fr);gap:0}
+/* QR и коды */
+.qr{width:176px;height:176px;border-radius:20px;background:#F2F1F5;padding:13px;margin:0 auto;display:grid;grid-template-columns:repeat(21,1fr);gap:0}
+.qr.sm{width:104px;height:104px;border-radius:14px;padding:8px;margin:0}
 .qr i{display:block;aspect-ratio:1}
 .qr i.b{background:#0F0C1D}
-.divider-txt{display:flex;align-items:center;gap:12px;font-size:12.5px;color:var(--text4)}
+.divider-txt{display:flex;align-items:center;gap:12px;font-size:12px;color:var(--text4)}
 .divider-txt::before,.divider-txt::after{content:"";flex:1;height:1px;background:var(--divider)}
+.codebox{background:var(--surface2);border:1px solid var(--divider);border-radius:12px;padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.backups{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+.backups span{background:var(--surface2);border-radius:8px;padding:5px 8px;font-size:11.5px;color:var(--text2);text-align:center}
+.backups span.used{opacity:.38;text-decoration:line-through}
+.avatar{width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,#A79BFF,#5EEAD4);display:grid;place-items:center;color:#0F0C1D;font-weight:700;flex:none}
+.avatar.lg{width:54px;height:54px;font-size:22px}
+.avatar.sm{width:30px;height:30px;font-size:13px}
+.avatar.v2{background:linear-gradient(135deg,#F472B6,#A79BFF)}
+.avatar.v3{background:linear-gradient(135deg,#FFB86B,#FB7185)}
 </style>
 </head>
 <body>
 
-<!-- ============ СПРАЙТ: логотип и глифы приложений ============ -->
-<svg width="0" height="0" style="position:absolute">
+<!-- ============ СПРАЙТ: логотип, приложения и UI-иконки ============ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
     <linearGradient id="lg-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#211A4A"/><stop offset="1" stop-color="#0E0B1E"/></linearGradient>
     <radialGradient id="lg-glow" gradientUnits="userSpaceOnUse" cx="256" cy="200" r="300"><stop offset="0" stop-color="#5EEAD4" stop-opacity=".16"/><stop offset="1" stop-color="#5EEAD4" stop-opacity="0"/></radialGradient>
@@ -180,15 +212,18 @@ header.page p{color:var(--text3);font-size:14px;margin-top:2px}
     <circle cx="354.05" cy="173.72" r="20" fill="#5EEAD4"/>
     <path fill="url(#lg-key)" d="M256,206a32,32 0 0 1 17,59.1l9,49.9a8,8 0 0 1-7.9,9.4h-36.2a8,8 0 0 1-7.9-9.4l9-49.9A32,32 0 0 1 256,206Z"/>
   </symbol>
-  <!-- глифы приложений, 24×24 -->
+  <!-- глифы приложений -->
   <symbol id="a-player" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5" fill="none" stroke="#A79BFF" stroke-width="2"/><path d="M10.2 8.9v6.2l5-3.1z" fill="#D6D0FF"/></symbol>
   <symbol id="a-food" viewBox="0 0 24 24"><g fill="none" stroke-width="2" stroke-linecap="round"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M4 16v2.5A1.5 1.5 0 0 0 5.5 20H8" stroke="#A79BFF"/><path d="M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M16 20h2.5a1.5 1.5 0 0 0 1.5-1.5V16" stroke="#3B82F6"/></g><path d="M12 10.2c-1.6-1-4 .1-4 2.7 0 2.3 1.7 4.4 2.8 4.4.6 0 .8-.3 1.2-.3s.6.3 1.2.3c1.1 0 2.8-2.1 2.8-4.4 0-2.6-2.4-3.7-4-2.7z" fill="#8B7CFF"/><path d="M12.2 9.6c.2-1.3 1.1-2 2.2-2.1-.1 1.2-1 2-2.2 2.1z" fill="#2DD4BF"/></symbol>
   <symbol id="a-buffer" viewBox="0 0 24 24"><rect x="5.5" y="5" width="13" height="15" rx="3" fill="none" stroke="#7C86FF" stroke-width="2"/><rect x="9" y="3.5" width="6" height="3.5" rx="1.5" fill="#C9CDFF"/><path d="M9 12h6M9 15.5h4" stroke="#C9CDFF" stroke-width="2" stroke-linecap="round"/></symbol>
   <symbol id="a-torrent" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4-4m4 4 4-4" fill="none" stroke="#5B8CFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 19.5h14" stroke="#9DB8FF" stroke-width="2.2" stroke-linecap="round"/></symbol>
   <symbol id="a-abook" viewBox="0 0 24 24"><path d="M11.2 7.2C9.4 6 6.6 5.8 4.5 6.4v11c2.1-.5 4.9-.3 6.7.9zM12.8 7.2c1.8-1.2 4.6-1.4 6.7-.8v11c-2.1-.5-4.9-.3-6.7.9z" fill="none" stroke="#F0A44B" stroke-width="1.8" stroke-linejoin="round"/><path d="M8 11v3M16 11v3" stroke="#F7C98A" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="a-ibook" viewBox="0 0 24 24"><rect x="5.5" y="4" width="13" height="16" rx="2.5" fill="none" stroke="#FB7185" stroke-width="1.9"/><path d="M9 8.5h6M9 12h6M9 15.5h4" stroke="#FDA4AF" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="a-audio" viewBox="0 0 24 24"><path d="M5 13v-2M8.5 16V8M12 19V5M15.5 15V9M19 13v-2" fill="none" stroke="#38BDF8" stroke-width="2.2" stroke-linecap="round"/></symbol>
   <symbol id="a-chat" viewBox="0 0 24 24"><path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4 3.5V16h0a2 2 0 0 1-2-2z" fill="none" stroke="#F472B6" stroke-width="2" stroke-linejoin="round"/></symbol>
-  <symbol id="a-oxl" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="6" fill="url(#g-oxl)"/><text x="12" y="16" font-family="ui-monospace,Menlo,monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#fff">Ox</text></symbol>
+  <symbol id="a-oxl" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="6" fill="url(#g-oxl)"/><text x="12" y="16" font-family="JetBrains Mono,monospace" font-size="10" font-weight="700" text-anchor="middle" fill="#fff">Ox</text></symbol>
   <symbol id="a-server" viewBox="0 0 24 24"><rect x="4.5" y="4.5" width="15" height="6" rx="2" fill="none" stroke="#5EEAD4" stroke-width="1.9"/><rect x="4.5" y="13.5" width="15" height="6" rx="2" fill="none" stroke="#5EEAD4" stroke-width="1.9"/><circle cx="8" cy="7.5" r="1.2" fill="#5EEAD4"/><circle cx="8" cy="16.5" r="1.2" fill="#5EEAD4"/></symbol>
+  <symbol id="a-ext" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="#8A85A3" stroke-width="1.8"/><path d="M4.5 12h15M12 4a11 11 0 0 1 0 16M12 4a11 11 0 0 0 0 16" fill="none" stroke="#8A85A3" stroke-width="1.5"/></symbol>
   <!-- UI-иконки -->
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></symbol>
   <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 5 12 2.5-6h4"/></symbol>
@@ -200,6 +235,7 @@ header.page p{color:var(--text3);font-size:14px;margin-top:2px}
   <symbol id="i-pass" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M3 19c.8-3 3.2-4.5 6-4.5 1.3 0 2.5.3 3.4.9"/><circle cx="17.5" cy="15.5" r="2.5"/><path d="M17.5 18v3.5M17.5 20h1.6"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
   <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M4 12h16"/></symbol>
@@ -213,13 +249,24 @@ header.page p{color:var(--text3);font-size:14px;margin-top:2px}
   <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/></symbol>
   <symbol id="i-laptop" viewBox="0 0 24 24"><rect x="4.5" y="5" width="15" height="10" rx="1.5"/><path d="M2.5 19h19"/></symbol>
   <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9.5 3v3M14.5 3v3M9.5 18v3M14.5 18v3M3 9.5h3M3 14.5h3M18 9.5h3M18 14.5h3"/></symbol>
+  <symbol id="i-vault" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="12" cy="12" r="3.2"/><path d="M12 8.8V7M12 17v-1.8M8.8 12H7M17 12h-1.8"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3 5.5 13H12l-1 8 7.5-10H12z"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M6 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v1"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="m8.3 10.8 7.4-4.1M8.3 13.2l7.4 4.1"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="m4.5 7 7.5 5.5L19.5 7"/></symbol>
+  <symbol id="i-crown" viewBox="0 0 24 24"><path d="M4 17.5 5.5 8l4.5 4 2-5.5 2 5.5 4.5-4 1.5 9.5z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 4h8l4 4v12a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 5 20V5.5A1.5 1.5 0 0 1 6.5 4z"/><path d="M14 4v4h4"/></symbol>
+  <symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8m0-4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16m0 4v-4h-4"/></symbol>
+  <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M5 5.5A2.5 2.5 0 0 1 7.5 3H19v17H7.5A2.5 2.5 0 0 0 5 22z"/><path d="M5 19.5A2.5 2.5 0 0 1 7.5 17H19"/></symbol>
 </svg>
 
 <header class="page">
   <svg><use href="#logo"/></svg>
   <div>
-    <h1>OxwaldPass — макеты приложения-хаба</h1>
-    <p>Фон экосистемы (глубокий фиолетовый, как у Player и Food) · акцент переднего плана — мята · шрифт Onest · кадр 390×844</p>
+    <h1>OxwaldPass — мобильные макеты (Android · 390×844)</h1>
+    <p>Фон экосистемы #0F0C1D / #1C1640 · акцент мята #5EEAD4 · шрифты Onest + JetBrains Mono · 17 экранов по TZ-OXWALD-ID</p>
   </div>
   <div class="palette">
     <span class="sw"><i style="background:#0F0C1D;box-shadow:0 0 0 1px #333"></i>bg #0F0C1D</span>
@@ -230,119 +277,145 @@ header.page p{color:var(--text3);font-size:14px;margin-top:2px}
   </div>
 </header>
 
+<nav class="toc">
+  <a href="#s01">01 Вход</a>
+  <a href="#s02">02 OAuth (EXTERNAL)</a>
+  <a href="#s03">03 Главная</a>
+  <a href="#s04">04 Pulse</a>
+  <a href="#s05">05 Лента</a>
+  <a href="#s06">06 Устройства</a>
+  <a href="#s07">07 Подтверждение</a>
+  <a href="#s08">08 Я</a>
+  <a href="#s09">09 Вход по QR</a>
+  <a href="#s10">10 1-клик SSO</a>
+  <a href="#s11">11 Обновления</a>
+  <a href="#s12">12 Семья и Команды</a>
+  <a href="#s13">13 Админка</a>
+  <a href="#s14">14 Автоматизации</a>
+  <a href="#s15">15 2FA и Vault</a>
+  <a href="#s16">16 Wrapped</a>
+  <a href="#s17">17 Share Sheet</a>
+</nav>
+
 <div class="grid">
 
 <!-- ===================== 01 ВХОД ===================== -->
-<section>
-<p class="cap"><b>01 · Вход</b> — passkey по умолчанию, QR с телефона, пароль запасным</p>
+<section id="s01">
+<p class="cap"><b>01 · Вход</b> — passkey по умолчанию, QR с телефона, пароль + 2FA запасным</p>
 <div class="phone">
   <div class="status"><span>9:41</span><span>●●● ▮</span></div>
-  <div class="body col" style="padding-top:60px">
-    <svg style="width:96px;height:96px;margin:0 auto"><use href="#logo"/></svg>
-    <h2 style="text-align:center;font-size:28px;font-weight:700;margin-top:22px;letter-spacing:-.4px">Oxwald</h2>
-    <p class="t-sub" style="text-align:center;margin-top:6px">Один аккаунт для Player, Food, Buffer,<br>Torrent и всего остального</p>
+  <div class="body col" style="padding-top:52px">
+    <svg style="width:92px;height:92px;margin:0 auto"><use href="#logo"/></svg>
+    <h2 style="text-align:center;font-size:28px;font-weight:700;margin-top:20px;letter-spacing:-.4px">OxwaldPass</h2>
+    <p class="t-sub" style="text-align:center;margin-top:6px">Один аккаунт для Player, Food, Buffer,<br>Torrent и всей экосистемы</p>
 
-    <button class="btn primary mt24" style="margin-top:44px"><svg class="ic"><use href="#i-pass"/></svg>Войти с passkey</button>
-    <button class="btn tonal mt12"><svg class="ic"><use href="#i-qr"/></svg>Войти по QR с другого устройства</button>
+    <button class="btn primary" style="margin-top:38px"><svg class="ic"><use href="#i-pass"/></svg>Войти с passkey</button>
+    <button class="btn tonal mt10"><svg class="ic"><use href="#i-qr"/></svg>Войти по QR с другого устройства</button>
 
     <div class="divider-txt mt24">или паролем</div>
-    <div class="field mt16 focus">oxwald</div>
+    <div class="field mt14 focus">alexey@oxwald.ru</div>
     <div class="field mt8">Пароль</div>
-    <button class="btn neutral mt12">Продолжить</button>
+    <button class="btn neutral mt10">Продолжить</button>
 
-    <p class="t-sub" style="text-align:center;margin-top:auto;padding-bottom:28px;font-size:12px;color:var(--text4)">Регистрация только по приглашению · oxwald.ru/pass</p>
+    <p class="t-sub" style="text-align:center;margin-top:auto;padding-bottom:26px;font-size:12px;color:var(--text4)">Регистрация по приглашению · <span class="mono">oxwald.ru/pass</span></p>
   </div>
 </div>
 </section>
 
-<!-- ===================== 02 СОГЛАСИЕ OAUTH ===================== -->
-<section>
-<p class="cap"><b>02 · Согласие OAuth</b> — первый вход в приложение через OxwaldPass</p>
+<!-- ===================== 02 СОГЛАСИЕ OAUTH (EXTERNAL) ===================== -->
+<section id="s02">
+<p class="cap"><b>02 · Согласие OAuth (EXTERNAL)</b> — стороннее приложение, строгая изоляция скоупов</p>
 <div class="phone">
   <div class="status"><span>9:41</span><span>●●● ▮</span></div>
   <div class="body col">
-    <div class="appbar" style="margin-bottom:10px"><span class="iconbtn"><svg class="ic"><use href="#i-x"/></svg></span><span class="t-sub">oxwald.ru/pass</span><span style="width:40px"></span></div>
-    <div class="row" style="justify-content:center;gap:14px;margin-top:8px">
-      <div class="app lg"><svg><use href="#a-food"/></svg></div>
+    <div class="appbar" style="margin-bottom:8px"><span class="iconbtn"><svg class="ic"><use href="#i-x"/></svg></span><span class="t-sub mono">oxwald.ru/pass</span><span style="width:40px"></span></div>
+    <div class="row" style="justify-content:center;gap:14px;margin-top:6px">
+      <div class="app lg"><svg><use href="#a-ext"/></svg></div>
       <svg class="ic" style="color:var(--text5)"><use href="#i-arrow"/></svg>
       <svg style="width:64px;height:64px"><use href="#logo"/></svg>
     </div>
-    <h2 style="text-align:center;font-size:21px;font-weight:700;margin-top:14px;line-height:1.25">OxwaldFood хочет войти<br>через ваш аккаунт</h2>
-    <div class="row mt12" style="justify-content:center"><span class="pill"><span class="dot" style="background:var(--accent)"></span>Проверенное приложение экосистемы</span></div>
+    <h2 style="text-align:center;font-size:20px;font-weight:700;margin-top:14px;line-height:1.25">Home Assistant хочет войти<br>через OxwaldPass</h2>
+    <div class="row mt10" style="justify-content:center"><span class="pill amber">EXTERNAL · стороннее OIDC</span></div>
 
-    <div class="row card mt16" style="padding:11px 14px">
-      <div style="width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,#A79BFF,#5EEAD4);display:grid;place-items:center;color:#0F0C1D;font-weight:700">А</div>
-      <div class="grow" style="flex:1"><div class="t-title" style="font-size:15px">Алексей</div><div class="t-sub">oxwald · дом «Квартира»</div></div>
+    <div class="row card mt14" style="padding:11px 14px">
+      <div class="avatar">А</div>
+      <div class="grow" style="flex:1"><div class="t-title" style="font-size:15px">Алексей</div><div class="t-sub">alexey@oxwald.ru</div></div>
       <span class="t-sub accentText" style="font-size:13px">Сменить</span>
     </div>
 
-    <p class="t-over mt16" style="margin-bottom:8px">Приложение получит</p>
+    <p class="t-over mt16" style="margin-bottom:8px">Разрешённые скоупы OIDC</p>
     <div class="list">
-      <div class="li" style="padding:10px 14px"><div class="tile mint"><svg class="ic"><use href="#i-user"/></svg></div><div class="grow"><div class="t">Профиль</div><div class="s">имя, аватар, язык, тема</div></div><svg class="ic" style="color:var(--accent)"><use href="#i-check"/></svg></div>
-      <div class="li" style="padding:10px 14px"><div class="tile mint"><svg class="ic"><use href="#i-family"/></svg></div><div class="grow"><div class="t">Дом «Квартира»</div><div class="s">общий холодильник и списки · 2 участника</div></div><div class="switch on"></div></div>
-      <div class="li" style="padding:10px 14px"><div class="tile mint"><svg class="ic"><use href="#i-pulse"/></svg></div><div class="grow"><div class="t">Отправка в Pulse</div><div class="s">только суточные агрегаты</div></div><div class="switch on"></div></div>
-      <div class="li" style="padding:10px 14px"><div class="tile mint"><svg class="ic"><use href="#i-bell"/></svg></div><div class="grow"><div class="t">Уведомления</div><div class="s">сроки годности, списки покупок</div></div><div class="switch on"></div></div>
+      <div class="li"><div class="tile mint"><svg class="ic sm"><use href="#i-user"/></svg></div><div class="grow"><div class="t">Профиль (<span class="mono">openid, profile</span>)</div><div class="s">имя, логин и аватар</div></div><svg class="ic sm" style="color:var(--accent)"><use href="#i-check"/></svg></div>
+      <div class="li"><div class="tile mint"><svg class="ic sm"><use href="#i-mail"/></svg></div><div class="grow"><div class="t">Электронная почта (<span class="mono">email</span>)</div><div class="s">alexey@oxwald.ru</div></div><svg class="ic sm" style="color:var(--accent)"><use href="#i-check"/></svg></div>
+    </div>
+
+    <div class="card inset mt12 row" style="padding:10px 12px">
+      <svg class="ic sm" style="color:var(--text4)"><use href="#i-shield"/></svg>
+      <span class="t-sub" style="font-size:11.5px;line-height:1.35">Изоляция тира <b style="color:var(--text2)">EXTERNAL</b>: нет доступа к Pulse, Vault, группам, устройствам и уведомлениям.</span>
     </div>
 
     <div style="margin-top:auto;padding-bottom:22px">
-      <button class="btn primary">Разрешить</button>
-      <button class="btn ghost mt8">Отмена</button>
+      <button class="btn primary">Разрешить вход</button>
+      <button class="btn ghost mt6">Отмена</button>
     </div>
   </div>
 </div>
 </section>
 
 <!-- ===================== 03 ГЛАВНАЯ / ХАБ ===================== -->
-<section>
-<p class="cap"><b>03 · Главная</b> — точка входа: продолжить, приложения, быстрые действия</p>
+<section id="s03">
+<p class="cap"><b>03 · Главная</b> — точка входа: продолжить, 1-клик приложения, быстрые действия, обновления</p>
 <div class="phone">
   <div class="status"><span>9:41</span><span>●●● ▮</span></div>
   <div class="body">
-    <div class="appbar" style="margin-bottom:14px">
+    <div class="appbar" style="margin-bottom:12px">
       <div><div class="t-sub">Добрый день,</div><h2>Алексей</h2></div>
       <div class="row" style="gap:6px">
-        <span class="pill"><span class="dot"></span>сервер в норме</span>
+        <span class="pill ok"><span class="dot"></span>онлайн</span>
         <span class="iconbtn fill"><svg class="ic"><use href="#i-qr"/></svg></span>
       </div>
     </div>
 
     <p class="t-over" style="margin-bottom:8px">Продолжить</p>
     <div class="row gap8" style="overflow:hidden;margin-right:-20px">
-      <div class="card violet" style="min-width:220px;padding:14px">
-        <div class="row gap10"><div class="app sm"><svg><use href="#a-player"/></svg></div><div class="col"><span class="t-sub" style="font-size:12px">Player · аудиокнига</span><span style="font-size:14.5px;font-weight:600">Пикник на обочине</span></div></div>
-        <div class="bar mt12"><i style="width:62%;background:var(--amber)"></i></div>
-        <div class="row between mt8"><span class="t-sub" style="font-size:12px">гл. 7 · осталось 2 ч 10 мин</span></div>
+      <div class="card violet" style="min-width:218px;padding:13px">
+        <div class="row gap10"><div class="app sm"><svg><use href="#a-player"/></svg></div><div class="col"><span class="t-sub" style="font-size:11.5px">Player · аудиокнига</span><span style="font-size:14px;font-weight:600">Пикник на обочине</span></div></div>
+        <div class="bar mt10"><i style="width:62%;background:var(--amber)"></i></div>
+        <div class="row between mt6"><span class="t-sub" style="font-size:11.5px">гл. 7 · осталось 2 ч 10 мин</span></div>
       </div>
-      <div class="card" style="min-width:200px;padding:14px">
-        <div class="row gap10"><div class="app sm"><svg><use href="#a-torrent"/></svg></div><div class="col"><span class="t-sub" style="font-size:12px">Torrent · сервер</span><span style="font-size:14.5px;font-weight:600">Dune.Part.Two</span></div></div>
-        <div class="bar mt12"><i style="width:78%;background:var(--appTorrent)"></i></div>
-        <div class="row between mt8"><span class="t-sub" style="font-size:12px">78% · 14 МБ/с</span></div>
+      <div class="card" style="min-width:200px;padding:13px">
+        <div class="row gap10"><div class="app sm"><svg><use href="#a-torrent"/></svg></div><div class="col"><span class="t-sub" style="font-size:11.5px">Torrent · сервер</span><span style="font-size:14px;font-weight:600">Dune.Part.Two</span></div></div>
+        <div class="bar mt10"><i style="width:78%;background:var(--appTorrent)"></i></div>
+        <div class="row between mt6"><span class="t-sub" style="font-size:11.5px">78% · 14 МБ/с</span></div>
       </div>
     </div>
 
-    <p class="t-over mt20" style="margin-bottom:12px">Приложения</p>
+    <div class="row between mt16" style="margin-bottom:10px">
+      <p class="t-over">Приложения</p>
+      <span class="t-sub" style="font-size:11.5px">5 установлено</span>
+    </div>
     <div class="apps">
-      <div class="appcell"><div class="app"><svg><use href="#a-player"/></svg></div>Player</div>
+      <div class="appcell"><div class="app"><svg><use href="#a-player"/></svg><span class="badge mint">●</span></div>Player</div>
       <div class="appcell"><div class="app"><svg><use href="#a-food"/></svg><span class="badge">3</span></div>Food</div>
       <div class="appcell"><div class="app"><svg><use href="#a-buffer"/></svg></div>Buffer</div>
       <div class="appcell"><div class="app"><svg><use href="#a-torrent"/></svg><span class="badge mint">↑</span></div>Torrent</div>
-      <div class="appcell"><div class="app"><svg><use href="#a-abook"/></svg></div>ABook</div>
-      <div class="appcell"><div class="app"><svg><use href="#a-oxl"/></svg></div>OxL docs</div>
-      <div class="appcell"><div class="app"><svg><use href="#a-server"/></svg></div>Сервер</div>
-      <div class="appcell soon"><div class="app"><svg><use href="#a-chat"/></svg></div>Chat · скоро</div>
+      <div class="appcell"><div class="app"><svg><use href="#a-ibook"/></svg></div>IBook</div>
+      <div class="appcell"><div class="app"><svg><use href="#a-audio"/></svg><span class="badge violet">↓</span></div>Audio<small>установить</small></div>
+      <div class="appcell soon"><div class="app"><svg><use href="#a-abook"/></svg></div>ABook<small>на ПК</small></div>
+      <div class="appcell soon"><div class="app"><svg><use href="#a-chat"/></svg></div>Chat<small>скоро</small></div>
     </div>
 
-    <p class="t-over mt20" style="margin-bottom:8px">Быстрые действия</p>
+    <p class="t-over mt16" style="margin-bottom:8px">Быстрые действия</p>
     <div class="row gap8">
-      <div class="card col" style="flex:1;padding:12px;gap:8px"><div class="tile mint" style="width:34px;height:34px"><svg class="ic" style="width:19px"><use href="#i-scan"/></svg></div><span style="font-size:12.5px;font-weight:500">Сканировать продукт</span></div>
-      <div class="card col" style="flex:1;padding:12px;gap:8px"><div class="tile mint" style="width:34px;height:34px"><svg class="ic" style="width:19px"><use href="#i-magnet"/></svg></div><span style="font-size:12.5px;font-weight:500">Magnet из буфера</span></div>
-      <div class="card col" style="flex:1;padding:12px;gap:8px"><div class="tile mint" style="width:34px;height:34px"><svg class="ic" style="width:19px"><use href="#i-clip"/></svg></div><span style="font-size:12.5px;font-weight:500">Отправить буфер</span></div>
+      <div class="card col" style="flex:1;padding:11px;gap:7px"><div class="tile mint" style="width:32px;height:32px"><svg class="ic sm"><use href="#i-scan"/></svg></div><span style="font-size:12px;font-weight:500">Сканировать продукт</span></div>
+      <div class="card col" style="flex:1;padding:11px;gap:7px"><div class="tile mint" style="width:32px;height:32px"><svg class="ic sm"><use href="#i-magnet"/></svg></div><span style="font-size:12px;font-weight:500">Magnet из буфера</span></div>
+      <div class="card col" style="flex:1;padding:11px;gap:7px"><div class="tile mint" style="width:32px;height:32px"><svg class="ic sm"><use href="#i-clip"/></svg></div><span style="font-size:12px;font-weight:500">Отправить буфер</span></div>
     </div>
 
-    <div class="card inset row mt12" style="padding:12px 14px">
+    <div class="card inset row mt12" style="padding:11px 13px">
       <svg class="ic" style="color:var(--accent)"><use href="#i-download"/></svg>
-      <div style="flex:1"><div style="font-size:14px;font-weight:600">Torrent 0.4.0 готов к установке</div><div class="t-sub" style="font-size:12px">подписанный APK · 18 МБ</div></div>
-      <button class="btn tonal sm">Обновить</button>
+      <div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:600">Доступно 2 обновления</div><div class="t-sub" style="font-size:11.5px">Torrent 0.4.0, Food 1.2.3 · SHA-256</div></div>
+      <button class="btn tonal sm">Открыть</button>
     </div>
   </div>
   <nav class="nav">
@@ -356,45 +429,51 @@ header.page p{color:var(--text3);font-size:14px;margin-top:2px}
 </section>
 
 <!-- ===================== 04 PULSE ===================== -->
-<section>
-<p class="cap"><b>04 · Pulse</b> — статистика по всем приложениям (агрегаты, без ИИ)</p>
+<section id="s04">
+<p class="cap"><b>04 · Pulse</b> — переключатель контекста, графики, универсальные карточки, квота</p>
 <div class="phone">
   <div class="status"><span>9:41</span><span>●●● ▮</span></div>
   <div class="body">
-    <div class="appbar" style="margin-bottom:12px"><h2>Pulse</h2><span class="iconbtn"><svg class="ic"><use href="#i-gear"/></svg></span></div>
-    <div class="chips"><span class="chip on">Неделя</span><span class="chip">Месяц</span><span class="chip">Год</span><span class="chip">Wrapped ✦</span></div>
+    <div class="appbar" style="margin-bottom:10px">
+      <h2>Pulse</h2>
+      <div class="row gap6">
+        <span class="pill violet">Личное ▾</span>
+        <span class="iconbtn" style="width:34px;height:34px"><svg class="ic sm"><use href="#i-gear"/></svg></span>
+      </div>
+    </div>
+    <div class="chips"><span class="chip on">Неделя</span><span class="chip">Месяц</span><span class="chip">Год</span><span class="chip mint">Wrapped ✦</span></div>
 
-    <div class="stats3 mt12">
-      <div class="stat" style="padding:10px 12px"><b>23 ч</b><span>в приложениях</span></div>
-      <div class="stat" style="padding:10px 12px"><b>27</b><span>продуктов спасено</span></div>
-      <div class="stat" style="padding:10px 12px"><b>128 ГБ</b><span>скачано</span></div>
+    <div class="stats3 mt10">
+      <div class="stat"><b>23 ч</b><span>в приложениях</span></div>
+      <div class="stat"><b>27</b><span>спасено еды</span></div>
+      <div class="stat"><b>128 ГБ</b><span>скачано</span></div>
     </div>
 
     <div class="card mt10" style="padding:12px 14px">
-      <div class="row between"><span class="t-body">Активность по дням</span><span class="t-sub" style="font-size:12px">ч</span></div>
-      <div class="chart" style="height:88px;margin-top:10px">
-        <div class="c"><i style="height:24px;background:var(--appPlayer)"></i><i style="height:10px;background:var(--appFood)"></i><i style="height:7px;background:var(--appBuffer)"></i></div>
-        <div class="c"><i style="height:34px;background:var(--appPlayer)"></i><i style="height:9px;background:var(--appFood)"></i><i style="height:11px;background:var(--appBuffer)"></i><i style="height:5px;background:var(--appABook)"></i></div>
-        <div class="c"><i style="height:18px;background:var(--appPlayer)"></i><i style="height:13px;background:var(--appFood)"></i><i style="height:8px;background:var(--appBuffer)"></i></div>
-        <div class="c"><i style="height:44px;background:var(--appPlayer)"></i><i style="height:7px;background:var(--appFood)"></i><i style="height:10px;background:var(--appBuffer)"></i><i style="height:11px;background:var(--appABook)"></i></div>
-        <div class="c"><i style="height:30px;background:var(--appPlayer)"></i><i style="height:11px;background:var(--appFood)"></i><i style="height:15px;background:var(--appBuffer)"></i></div>
-        <div class="c"><i style="height:54px;background:var(--appPlayer)"></i><i style="height:16px;background:var(--appFood)"></i><i style="height:6px;background:var(--appBuffer)"></i><i style="height:8px;background:var(--appABook)"></i></div>
-        <div class="c" style="box-shadow:0 0 0 2px var(--accent);border-radius:6px"><i style="height:38px;background:var(--appPlayer)"></i><i style="height:14px;background:var(--appFood)"></i><i style="height:8px;background:var(--appBuffer)"></i></div>
+      <div class="row between"><span class="t-body">Активность по дням</span><span class="t-sub" style="font-size:11.5px">часы</span></div>
+      <div class="chart" style="height:78px">
+        <div class="c"><i style="height:22px;background:var(--appPlayer)"></i><i style="height:9px;background:var(--appFood)"></i><i style="height:7px;background:var(--appBuffer)"></i></div>
+        <div class="c"><i style="height:31px;background:var(--appPlayer)"></i><i style="height:8px;background:var(--appFood)"></i><i style="height:10px;background:var(--appBuffer)"></i><i style="height:5px;background:var(--appABook)"></i></div>
+        <div class="c"><i style="height:17px;background:var(--appPlayer)"></i><i style="height:12px;background:var(--appFood)"></i><i style="height:7px;background:var(--appBuffer)"></i></div>
+        <div class="c"><i style="height:40px;background:var(--appPlayer)"></i><i style="height:7px;background:var(--appFood)"></i><i style="height:9px;background:var(--appBuffer)"></i><i style="height:10px;background:var(--appABook)"></i></div>
+        <div class="c"><i style="height:27px;background:var(--appPlayer)"></i><i style="height:10px;background:var(--appFood)"></i><i style="height:13px;background:var(--appBuffer)"></i></div>
+        <div class="c"><i style="height:48px;background:var(--appPlayer)"></i><i style="height:14px;background:var(--appFood)"></i><i style="height:6px;background:var(--appBuffer)"></i><i style="height:7px;background:var(--appABook)"></i></div>
+        <div class="c" style="box-shadow:0 0 0 2px var(--accent);border-radius:6px"><i style="height:34px;background:var(--appPlayer)"></i><i style="height:12px;background:var(--appFood)"></i><i style="height:7px;background:var(--appBuffer)"></i></div>
       </div>
-      <div class="axis" style="margin-top:6px"><span>пн</span><span>вт</span><span>ср</span><span>чт</span><span>пт</span><span>сб</span><span style="color:var(--accent)">вс</span></div>
-      <div class="legend" style="margin-top:8px"><span><i style="background:var(--appPlayer)"></i>Player</span><span><i style="background:var(--appFood)"></i>Food</span><span><i style="background:var(--appBuffer)"></i>Buffer</span><span><i style="background:var(--appABook)"></i>ABook</span></div>
+      <div class="axis"><span>пн</span><span>вт</span><span>ср</span><span>чт</span><span>пт</span><span>сб</span><span style="color:var(--accent)">вс</span></div>
+      <div class="legend"><span><i style="background:var(--appPlayer)"></i>Player</span><span><i style="background:var(--appFood)"></i>Food</span><span><i style="background:var(--appBuffer)"></i>Buffer</span><span><i style="background:var(--appABook)"></i>ABook</span></div>
     </div>
 
     <div class="list mt10">
-      <div class="li" style="padding:10px 14px"><div class="app sm"><svg><use href="#a-player"/></svg></div><div class="grow"><div class="t">14 ч 20 мин музыки и книг</div><div class="s">топ: Северный Свет · 3 главы «Пикника»</div></div><svg class="ic chev"><use href="#i-chev"/></svg></div>
-      <div class="li" style="padding:10px 14px"><div class="app sm"><svg><use href="#a-food"/></svg></div><div class="grow"><div class="t">Спасено 27 · списано 2</div><div class="s">≈ 340 ₽ не выброшено · лучше прошлой недели</div></div><svg class="ic chev"><use href="#i-chev"/></svg></div>
-      <div class="li" style="padding:10px 14px"><div class="app sm"><svg><use href="#a-buffer"/></svg></div><div class="grow"><div class="t">342 клипа · 18 файлов</div><div class="s">чаще всего ПК → телефон</div></div><svg class="ic chev"><use href="#i-chev"/></svg></div>
-      <div class="li" style="padding:10px 14px"><div class="app sm"><svg><use href="#a-torrent"/></svg></div><div class="grow"><div class="t">128 ГБ скачано · рейтинг 1.8</div><div class="s">сервер работал 96% времени</div></div><svg class="ic chev"><use href="#i-chev"/></svg></div>
+      <div class="li" style="padding:9px 13px"><div class="app sm"><svg><use href="#a-player"/></svg></div><div class="grow"><div class="t">14 ч 20 мин музыки и книг</div><div class="s">топ: Северный Свет · 3 главы «Пикника»</div></div><svg class="ic sm chev"><use href="#i-chev"/></svg></div>
+      <div class="li" style="padding:9px 13px"><div class="app sm"><svg><use href="#a-food"/></svg></div><div class="grow"><div class="t">Спасено 27 · списано 2</div><div class="s">≈ 340 ₽ не выброшено · дом «Квартира»</div></div><svg class="ic sm chev"><use href="#i-chev"/></svg></div>
+      <div class="li" style="padding:9px 13px"><div class="app sm"><svg><use href="#a-buffer"/></svg></div><div class="grow"><div class="t">342 клипа · 18 файлов</div><div class="s">чаще всего Desktop-PC → Pixel 8</div></div><svg class="ic sm chev"><use href="#i-chev"/></svg></div>
+      <div class="li" style="padding:9px 13px"><div class="app sm"><svg><use href="#a-torrent"/></svg></div><div class="grow"><div class="t">128 ГБ скачано · рейтинг 1.8</div><div class="s">аптайм сервера 96%</div></div><svg class="ic sm chev"><use href="#i-chev"/></svg></div>
     </div>
 
-    <div class="card accent mt10 row" style="padding:12px 14px">
-      <div class="tile mint"><svg class="ic"><use href="#i-pulse"/></svg></div>
-      <div style="flex:1"><div style="font-size:14px;font-weight:600">Суббота — самый активный день</div><div class="t-sub" style="font-size:12.5px">третью неделю подряд</div></div>
+    <div class="card inset mt10" style="padding:10px 13px">
+      <div class="row between"><span class="t-sub" style="font-size:11.5px">Квота Pulse (аккаунт)</span><span class="mono" style="font-size:11.5px;color:var(--text2)">180 / 512 МБ</span></div>
+      <div class="bar mt6"><i style="width:35%;background:var(--accent)"></i></div>
     </div>
   </div>
   <nav class="nav">
@@ -408,36 +487,37 @@ header.page p{color:var(--text3);font-size:14px;margin-top:2px}
 </section>
 
 <!-- ===================== 05 ЛЕНТА ===================== -->
-<section>
-<p class="cap"><b>05 · Лента</b> — единые уведомления с действиями между приложениями</p>
+<section id="s05">
+<p class="cap"><b>05 · Лента</b> — единые уведомления (ntfy + gRPC) с межприложенческими действиями</p>
 <div class="phone">
   <div class="status"><span>9:41</span><span>●●● ▮</span></div>
   <div class="body">
-    <div class="appbar"><h2>Лента</h2><span class="t-sub accentText" style="font-size:14px">Прочитать всё</span></div>
-    <div class="chips"><span class="chip on">Все</span><span class="chip">Food · 3</span><span class="chip">Torrent</span><span class="chip">Сервер</span></div>
+    <div class="appbar" style="margin-bottom:10px"><h2>Лента</h2><span class="t-sub accentText" style="font-size:13.5px">Прочитать всё</span></div>
+    <div class="seg c2"><span class="on">Уведомления · 4</span><span>Автоматизации · 3</span></div>
+    <div class="chips mt10"><span class="chip on">Все</span><span class="chip">Food · 3</span><span class="chip">Torrent</span><span class="chip">Сервер</span></div>
 
-    <div class="col gap10 mt16">
+    <div class="col gap8 mt12">
       <div class="notif">
-        <div class="head"><div class="app sm"><svg><use href="#a-food"/></svg></div><span style="font-size:13px;font-weight:600">Food</span><span class="pill amber" style="height:22px">завтра</span><span class="when">10:12</span></div>
+        <div class="head"><div class="app xs"><svg><use href="#a-food"/></svg></div><span style="font-size:13px;font-weight:600">Food</span><span class="pill amber" style="height:20px">завтра</span><span class="when">10:12</span></div>
         <div class="txt">Молоко 3,2% и творог истекают завтра<small>Холодильник · вскрыто 3 дня назад</small></div>
-        <div class="acts"><button class="btn tonal sm">В список покупок</button><button class="btn neutral sm">Открыть</button></div>
+        <div class="acts"><button class="btn tonal xs">В список покупок</button><button class="btn neutral xs">Открыть</button></div>
       </div>
 
       <div class="notif">
-        <div class="head"><div class="app sm"><svg><use href="#a-torrent"/></svg></div><span style="font-size:13px;font-weight:600">Torrent</span><span class="when">09:40</span></div>
+        <div class="head"><div class="app xs"><svg><use href="#a-torrent"/></svg></div><span style="font-size:13px;font-weight:600">Torrent</span><span class="when">09:40</span></div>
         <div class="txt">Скачано: «Стругацкие — аудиокниги»<small>2,1 ГБ · на сервере · 14 файлов MP3</small></div>
-        <div class="flow mt8"><div class="app sm" style="width:24px;height:24px;border-radius:7px"><svg style="width:15px;height:15px"><use href="#a-torrent"/></svg></div><svg class="ic" style="width:16px"><use href="#i-arrow"/></svg><div class="app sm" style="width:24px;height:24px;border-radius:7px"><svg style="width:15px;height:15px"><use href="#a-player"/></svg></div><span>можно доставить в «Книги» Player по Wi-Fi</span></div>
-        <div class="acts"><button class="btn primary sm">Отправить в Player</button><button class="btn neutral sm">Позже</button></div>
+        <div class="flow mt6"><div class="app xs"><svg><use href="#a-torrent"/></svg></div><svg class="ic sm"><use href="#i-arrow"/></svg><div class="app xs"><svg><use href="#a-player"/></svg></div><span>доставить в «Книги» Player по Wi-Fi</span></div>
+        <div class="acts"><button class="btn primary xs">Отправить в Player</button><button class="btn neutral xs">Позже</button></div>
       </div>
 
       <div class="notif">
-        <div class="head"><div class="app sm"><svg><use href="#a-abook"/></svg></div><span style="font-size:13px;font-weight:600">ABook</span><span class="when">вчера</span></div>
+        <div class="head"><div class="app xs"><svg><use href="#a-abook"/></svg></div><span style="font-size:13px;font-weight:600">ABook</span><span class="when">вчера</span></div>
         <div class="txt">Озвучка готова: 24 главы, 9 ч 12 мин<small>ПК «Desktop-PC» · проверка ASR без ошибок</small></div>
       </div>
 
       <div class="notif">
-        <div class="head"><div class="app sm"><svg><use href="#a-server"/></svg></div><span style="font-size:13px;font-weight:600">Сервер</span><span class="pill" style="height:22px">ок</span><span class="when">вчера</span></div>
-        <div class="txt">Ночные бэкапы прошли успешно<small>oxwaldchat, oxwaldfood, oxwaldpass · диск 61%</small></div>
+        <div class="head"><div class="app xs"><svg><use href="#a-server"/></svg></div><span style="font-size:13px;font-weight:600">Сервер</span><span class="pill ok" style="height:20px">ок</span><span class="when">вчера</span></div>
+        <div class="txt">Ночные бэкапы прошли успешно<small>oxwaldfood, oxwaldpass · диск 61%</small></div>
       </div>
     </div>
   </div>
@@ -452,8 +532,8 @@ header.page p{color:var(--text3);font-size:14px;margin-top:2px}
 </section>
 
 <!-- ===================== 06 УСТРОЙСТВА ===================== -->
-<section>
-<p class="cap"><b>06 · Устройства</b> — единый реестр вместо отдельных у Food, Buffer и Torrent</p>
+<section id="s06">
+<p class="cap"><b>06 · Устройства</b> — единый реестр ключей Ed25519, офлайн-паспорт, веб-сессии</p>
 <div class="phone">
   <div class="status"><span>9:41</span><span>●●● ▮</span></div>
   <div class="body">
@@ -461,30 +541,32 @@ header.page p{color:var(--text3);font-size:14px;margin-top:2px}
 
     <div class="card accent">
       <div class="row gap12"><div class="tile mint"><svg class="ic"><use href="#i-phone"/></svg></div>
-        <div style="flex:1"><div class="t-title">Pixel 8 · это устройство</div><div class="t-sub" style="font-size:12.5px">ключ ed25519 · 7F3A·91C2·0B44</div></div></div>
-      <div class="row gap8 mt12" style="flex-wrap:wrap">
-        <div class="app sm" style="width:28px;height:28px;border-radius:8px"><svg style="width:17px;height:17px"><use href="#a-player"/></svg></div>
-        <div class="app sm" style="width:28px;height:28px;border-radius:8px"><svg style="width:17px;height:17px"><use href="#a-food"/></svg></div>
-        <div class="app sm" style="width:28px;height:28px;border-radius:8px"><svg style="width:17px;height:17px"><use href="#a-buffer"/></svg></div>
-        <div class="app sm" style="width:28px;height:28px;border-radius:8px"><svg style="width:17px;height:17px"><use href="#a-torrent"/></svg></div>
-        <span class="t-sub" style="font-size:12px;margin-left:4px">4 приложения</span>
+        <div style="flex:1;min-width:0"><div class="t-title">Pixel 8 · это устройство</div><div class="t-sub mono" style="font-size:11.5px">ed25519 · 7F3A·91C2·0B44</div></div></div>
+      <div class="row between mt10">
+        <div class="row gap6">
+          <div class="app xs"><svg><use href="#a-player"/></svg></div>
+          <div class="app xs"><svg><use href="#a-food"/></svg></div>
+          <div class="app xs"><svg><use href="#a-buffer"/></svg></div>
+          <div class="app xs"><svg><use href="#a-torrent"/></svg></div>
+        </div>
+        <span class="pill ok" style="height:22px">Офлайн-паспорт · 28 дн</span>
       </div>
     </div>
 
-    <p class="t-over mt20" style="margin-bottom:8px">Другие устройства · 4</p>
+    <p class="t-over mt16" style="margin-bottom:8px">Другие устройства · 4</p>
     <div class="list">
-      <div class="li"><div class="tile"><svg class="ic"><use href="#i-laptop"/></svg></div><div class="grow"><div class="t">Desktop-PC · Linux</div><div class="s">Buffer, ABook, Torrent · онлайн</div></div><span class="dot"></span></div>
-      <div class="li"><div class="tile"><svg class="ic"><use href="#i-laptop"/></svg></div><div class="grow"><div class="t">MacBook Air</div><div class="s">Buffer, oxl CLI · 2 ч назад</div></div><svg class="ic chev"><use href="#i-chev"/></svg></div>
-      <div class="li"><div class="tile"><svg class="ic"><use href="#i-cpu"/></svg></div><div class="grow"><div class="t">self-hosted k3s · сервер</div><div class="s">Torrent worker · device flow · онлайн</div></div><span class="dot"></span></div>
-      <div class="li"><div class="tile"><svg class="ic"><use href="#i-phone"/></svg></div><div class="grow"><div class="t">Galaxy A54 · Аня</div><div class="s">дом «Квартира» · Food · вчера</div></div><svg class="ic chev"><use href="#i-chev"/></svg></div>
+      <div class="li"><div class="tile"><svg class="ic sm"><use href="#i-laptop"/></svg></div><div class="grow"><div class="t">Desktop-PC · Linux</div><div class="s">Buffer, ABook, Torrent · LAN P2P</div></div><span class="dot"></span></div>
+      <div class="li"><div class="tile"><svg class="ic sm"><use href="#i-laptop"/></svg></div><div class="grow"><div class="t">MacBook Air</div><div class="s">Buffer, oxl CLI · 2 ч назад</div></div><svg class="ic sm chev"><use href="#i-chev"/></svg></div>
+      <div class="li"><div class="tile"><svg class="ic sm"><use href="#i-cpu"/></svg></div><div class="grow"><div class="t">self-hosted k3s · сервер</div><div class="s">Torrent worker · device flow</div></div><span class="dot"></span></div>
+      <div class="li"><div class="tile"><svg class="ic sm"><use href="#i-phone"/></svg></div><div class="grow"><div class="t">Galaxy A54 · Аня</div><div class="s">дом «Квартира» · Food · вчера</div></div><svg class="ic sm chev"><use href="#i-chev"/></svg></div>
     </div>
 
-    <p class="t-over mt20" style="margin-bottom:8px">Активные сессии в браузере</p>
+    <p class="t-over mt16" style="margin-bottom:8px">Активные сессии в браузере</p>
     <div class="list">
-      <div class="li"><div class="tile"><svg class="ic"><use href="#i-lock"/></svg></div><div class="grow"><div class="t">Firefox · Linux</div><div class="s">Москва · 95.31.x.x · сейчас</div></div><span class="t-sub" style="color:var(--danger);font-size:13px">Завершить</span></div>
+      <div class="li"><div class="tile"><svg class="ic sm"><use href="#i-lock"/></svg></div><div class="grow"><div class="t">Firefox · Linux</div><div class="s">Москва · <span class="mono">95.31.x.x</span> · сейчас</div></div><span class="t-sub" style="color:var(--danger);font-size:12.5px">Завершить</span></div>
     </div>
 
-    <button class="btn danger mt16">Выйти на всех устройствах</button>
+    <button class="btn danger mt14">Выйти на всех устройствах</button>
   </div>
   <nav class="nav">
     <a><svg class="ic"><use href="#i-home"/></svg>Главная</a>
@@ -497,76 +579,72 @@ header.page p{color:var(--text3);font-size:14px;margin-top:2px}
 </section>
 
 <!-- ===================== 07 ПОДТВЕРЖДЕНИЕ ВХОДА ===================== -->
-<section>
+<section id="s07">
 <p class="cap"><b>07 · Подтверждение входа</b> — QR / push-запрос с number matching</p>
 <div class="phone">
   <div class="status"><span>9:41</span><span>●●● ▮</span></div>
-  <div class="body" style="opacity:.5">
+  <div class="body" style="opacity:.45">
     <div class="appbar"><h2>Устройства</h2></div>
-    <div class="card accent" style="height:110px"></div>
+    <div class="card accent" style="height:104px"></div>
     <div class="list mt16" style="height:240px"></div>
   </div>
   <div class="scrim"></div>
   <div class="sheet">
     <div class="grab"></div>
     <div class="row gap12">
-      <div class="tile mint" style="width:48px;height:48px;border-radius:14px"><svg class="ic" style="width:26px;height:26px"><use href="#i-shield"/></svg></div>
-      <div><div style="font-size:19px;font-weight:700">Новый вход</div><div class="t-sub">запрос 12 секунд назад</div></div>
+      <div class="tile mint" style="width:46px;height:46px;border-radius:14px"><svg class="ic" style="width:24px;height:24px"><use href="#i-shield"/></svg></div>
+      <div><div style="font-size:19px;font-weight:700">Новый вход</div><div class="t-sub">запрос 12 секунд назад · подписано Ed25519</div></div>
     </div>
-    <div class="list mt16" style="background:var(--sheetTile)">
-      <div class="li" style="border-color:#332D4F"><div class="grow"><div class="s" style="margin:0">Приложение</div><div class="t">OxwaldBuffer · Windows</div></div></div>
-      <div class="li" style="border-color:#332D4F"><div class="grow"><div class="s" style="margin:0">Откуда</div><div class="t">Москва · 95.31.x.x · Wi-Fi «Office»</div></div></div>
+    <div class="list mt14" style="background:var(--sheetTile)">
+      <div class="li" style="border-color:#332D4F"><div class="grow"><div class="s" style="margin:0">Приложение</div><div class="t">OxwaldBuffer · Desktop-PC (Linux)</div></div></div>
+      <div class="li" style="border-color:#332D4F"><div class="grow"><div class="s" style="margin:0">Откуда</div><div class="t">Москва · <span class="mono">95.31.x.x</span> · Wi-Fi «Home»</div></div></div>
     </div>
-    <p class="t-body mt20" style="text-align:center">Выберите число, которое показано на экране входа</p>
+    <p class="t-body mt16" style="text-align:center">Выберите число, которое показано на экране входа</p>
     <div class="numbers mt12">
-      <div class="num">27</div><div class="num sel">64</div><div class="num">81</div>
+      <div class="num mono">27</div><div class="num sel mono">64</div><div class="num mono">81</div>
     </div>
-    <button class="btn primary mt20">Подтвердить вход</button>
-    <button class="btn ghost mt8" style="color:var(--danger)">Это не я — заблокировать</button>
+    <button class="btn primary mt16">Подтвердить вход</button>
+    <button class="btn ghost mt6" style="color:var(--danger)">Это не я — заблокировать</button>
   </div>
 </div>
 </section>
 
-<!-- ===================== 08 Я / БЕЗОПАСНОСТЬ ===================== -->
-<section>
-<p class="cap"><b>08 · Я</b> — профиль, дом, способы входа, подключённые приложения</p>
+<!-- ===================== 08 Я / ПРОФИЛЬ ===================== -->
+<section id="s08">
+<p class="cap"><b>08 · Я</b> — профиль с email, Семья/Команды, безопасность, Vault, Админка владельца</p>
 <div class="phone">
   <div class="status"><span>9:41</span><span>●●● ▮</span></div>
   <div class="body">
-    <div class="row gap12" style="margin:10px 0 14px">
-      <div style="width:56px;height:56px;border-radius:50%;background:linear-gradient(135deg,#A79BFF,#5EEAD4);display:grid;place-items:center;color:#0F0C1D;font-weight:700;font-size:24px">А</div>
-      <div style="flex:1"><div style="font-size:21px;font-weight:700">Алексей</div><div class="t-sub">oxwald · владелец сервера</div></div>
-      <span class="iconbtn fill"><svg class="ic"><use href="#i-gear"/></svg></span>
+    <div class="row gap12" style="margin:8px 0 12px">
+      <div class="avatar lg">А</div>
+      <div style="flex:1;min-width:0">
+        <div class="row gap6"><span style="font-size:20px;font-weight:700">Алексей</span><span class="pill" style="height:20px">Owner</span></div>
+        <div class="t-sub mono" style="font-size:11.5px">alexey@oxwald.ru</div>
+      </div>
+      <span class="iconbtn fill"><svg class="ic sm"><use href="#i-gear"/></svg></span>
     </div>
 
-    <div class="card row" style="padding:12px 14px">
-      <div class="tile mint"><svg class="ic"><use href="#i-family"/></svg></div>
-      <div style="flex:1"><div class="t-title" style="font-size:15px">Дом «Квартира»</div><div class="t-sub" style="font-size:12.5px">Алексей, Аня · общие Food и Buffer</div></div>
-      <button class="btn tonal sm">Пригласить</button>
-    </div>
-
-    <p class="t-over mt16" style="margin-bottom:6px">Вход и безопасность</p>
     <div class="list">
-      <div class="li" style="padding:10px 14px"><div class="tile mint"><svg class="ic"><use href="#i-pass"/></svg></div><div class="grow"><div class="t">Passkeys</div><div class="s">Pixel 8, YubiKey 5C</div></div><span class="pill">2</span></div>
-      <div class="li" style="padding:10px 14px"><div class="tile"><svg class="ic"><use href="#i-key"/></svg></div><div class="grow"><div class="t">Пароль и TOTP</div><div class="s">изменён 40 дней назад</div></div><svg class="ic chev"><use href="#i-chev"/></svg></div>
-      <div class="li" style="padding:10px 14px"><div class="tile"><svg class="ic"><use href="#i-shield"/></svg></div><div class="grow"><div class="t">Коды восстановления</div><div class="s">осталось 8 из 10</div></div><svg class="ic chev"><use href="#i-chev"/></svg></div>
+      <div class="li" style="padding:9px 13px"><div class="tile mint"><svg class="ic sm"><use href="#i-family"/></svg></div><div class="grow"><div class="t">Семья и Команды</div><div class="s">Дом «Квартира» (1/1) · 2 команды</div></div><svg class="ic sm chev"><use href="#i-chev"/></svg></div>
+      <div class="li" style="padding:9px 13px"><div class="tile"><svg class="ic sm"><use href="#i-pass"/></svg></div><div class="grow"><div class="t">Passkeys и 2FA TOTP</div><div class="s">2 ключа · TOTP активен · 8/10 кодов</div></div><svg class="ic sm chev"><use href="#i-chev"/></svg></div>
+      <div class="li" style="padding:9px 13px"><div class="tile"><svg class="ic sm"><use href="#i-vault"/></svg></div><div class="grow"><div class="t">E2E Sync Vault</div><div class="s">3 бэкапа · 142 / 500 МБ</div></div><span class="pill ok">E2E</span></div>
+      <div class="li" style="padding:9px 13px"><div class="tile amber"><svg class="ic sm"><use href="#i-crown"/></svg></div><div class="grow"><div class="t">Админка сервера</div><div class="s">Invite-only · 1 заявка · лимиты Pulse</div></div><span class="pill amber">1</span></div>
     </div>
 
-    <p class="t-over mt16" style="margin-bottom:6px">Подключённые приложения</p>
+    <p class="t-over mt14" style="margin-bottom:6px">Подключённые приложения</p>
     <div class="list">
-      <div class="li" style="padding:10px 14px"><div class="app sm"><svg><use href="#a-food"/></svg></div><div class="grow"><div class="t">OxwaldFood</div><div class="s">профиль, дом, Pulse, уведомления</div></div><svg class="ic chev"><use href="#i-chev"/></svg></div>
-      <div class="li" style="padding:10px 14px"><div class="app sm"><svg><use href="#a-buffer"/></svg></div><div class="grow"><div class="t">Buffer</div><div class="s">профиль, ключи устройств</div></div><svg class="ic chev"><use href="#i-chev"/></svg></div>
-      <div class="li" style="padding:10px 14px"><div class="app sm"><svg><use href="#a-oxl"/></svg></div><div class="grow"><div class="t">oxl CLI</div><div class="s">device flow · MacBook Air</div></div><svg class="ic chev"><use href="#i-chev"/></svg></div>
+      <div class="li" style="padding:9px 13px"><div class="app sm"><svg><use href="#a-food"/></svg></div><div class="grow"><div class="t">OxwaldFood</div><div class="s">ECOSYSTEM · профиль, дом, Pulse</div></div><svg class="ic sm chev"><use href="#i-chev"/></svg></div>
+      <div class="li" style="padding:9px 13px"><div class="app sm"><svg><use href="#a-ext"/></svg></div><div class="grow"><div class="t">Home Assistant</div><div class="s">EXTERNAL · только openid, email</div></div><svg class="ic sm chev"><use href="#i-chev"/></svg></div>
     </div>
 
-    <p class="t-over mt16" style="margin-bottom:8px">Оформление во всех приложениях</p>
-    <div class="row gap10">
-      <span style="width:34px;height:34px;border-radius:50%;background:#5EEAD4;box-shadow:0 0 0 3px var(--bg),0 0 0 5px #5EEAD4"></span>
-      <span style="width:34px;height:34px;border-radius:50%;background:#A79BFF"></span>
-      <span style="width:34px;height:34px;border-radius:50%;background:#7C86FF"></span>
-      <span style="width:34px;height:34px;border-radius:50%;background:#F0A44B"></span>
-      <span style="width:34px;height:34px;border-radius:50%;background:#F472B6"></span>
-      <span class="t-sub" style="margin-left:auto;font-size:13px">Свой цвет приложения</span>
+    <p class="t-over mt14" style="margin-bottom:8px">Оформление во всех приложениях</p>
+    <div class="row gap8">
+      <span style="width:30px;height:30px;border-radius:50%;background:#5EEAD4;box-shadow:0 0 0 2px var(--bg),0 0 0 4px #5EEAD4"></span>
+      <span style="width:30px;height:30px;border-radius:50%;background:#A79BFF"></span>
+      <span style="width:30px;height:30px;border-radius:50%;background:#7C86FF"></span>
+      <span style="width:30px;height:30px;border-radius:50%;background:#F0A44B"></span>
+      <span style="width:30px;height:30px;border-radius:50%;background:#F472B6"></span>
+      <span class="t-sub" style="margin-left:auto;font-size:12px">Свой цвет приложения</span>
     </div>
   </div>
   <nav class="nav">
@@ -580,22 +658,500 @@ header.page p{color:var(--text3);font-size:14px;margin-top:2px}
 </section>
 
 <!-- ===================== 09 ВХОД ПО QR НА ПК ===================== -->
-<section>
-<p class="cap"><b>09 · Вход по QR</b> — экран на ПК / в браузере, телефон подтверждает</p>
-<div class="phone" style="background:radial-gradient(120% 50% at 50% -10%,#1C1640 0%,#0F0C1D 60%)">
+<section id="s09">
+<p class="cap"><b>09 · Вход по QR</b> — экран на другом устройстве / в браузере, телефон подтверждает</p>
+<div class="phone">
   <div class="status"><span>9:41</span><span>●●● ▮</span></div>
-  <div class="body col" style="padding-top:40px">
+  <div class="body col" style="padding-top:36px">
     <div class="row" style="justify-content:center;gap:10px"><svg style="width:36px;height:36px"><use href="#logo"/></svg><span style="font-size:20px;font-weight:700">OxwaldPass</span></div>
-    <h2 style="text-align:center;font-size:22px;margin-top:30px">Вход в OxwaldBuffer</h2>
-    <p class="t-sub" style="text-align:center;margin-top:6px">Отсканируйте код приложением Oxwald</p>
-    <div class="qr mt24" id="qr"></div>
-    <div class="card mt24" style="text-align:center">
+    <h2 style="text-align:center;font-size:22px;margin-top:26px">Вход в OxwaldBuffer</h2>
+    <p class="t-sub" style="text-align:center;margin-top:6px">Отсканируйте код приложением OxwaldPass</p>
+    <div class="qr mt20" data-qr="7"></div>
+    <div class="card mt20" style="text-align:center;padding:14px">
       <div class="t-sub">Когда телефон спросит, выберите</div>
-      <div style="font-size:44px;font-weight:700;letter-spacing:2px;color:var(--accent);margin-top:4px">64</div>
+      <div class="mono" style="font-size:42px;font-weight:700;letter-spacing:2px;color:var(--accent);margin-top:4px">64</div>
     </div>
-    <div class="divider-txt mt24">нет телефона под рукой?</div>
-    <button class="btn neutral mt16"><svg class="ic"><use href="#i-pass"/></svg>Passkey на этом устройстве</button>
-    <p class="t-sub" style="text-align:center;margin-top:auto;padding-bottom:28px;font-size:12px;color:var(--text4)">Код для CLI: <b style="color:var(--text2);letter-spacing:1px">WDJB-MJHT</b> на oxwald.ru/pass/device</p>
+    <div class="divider-txt mt20">нет телефона под рукой?</div>
+    <button class="btn neutral mt14"><svg class="ic"><use href="#i-pass"/></svg>Passkey на этом устройстве</button>
+    <p class="t-sub" style="text-align:center;margin-top:auto;padding-bottom:26px;font-size:12px;color:var(--text4)">Код для CLI: <b class="mono" style="color:var(--text2);letter-spacing:1px">WDJB-MJHT</b> на <span class="mono">oxwald.ru/pass/device</span></p>
+  </div>
+</div>
+</section>
+
+<!-- ===================== 10 1-КЛИК SSO (ECOSYSTEM) ===================== -->
+<section id="s10">
+<p class="cap"><b>10 · 1-клик SSO (ECOSYSTEM)</b> — локальный брокер Android Intent, без пароля и браузера</p>
+<div class="phone">
+  <div class="status"><span>9:41</span><span>●●● ▮</span></div>
+  <div class="body col" style="opacity:.4;align-items:center;padding-top:90px">
+    <div class="app lg"><svg><use href="#a-food"/></svg></div>
+    <h2 style="margin-top:16px">OxwaldFood</h2>
+    <p class="t-sub mt6">Умный холодильник и списки</p>
+  </div>
+  <div class="scrim"></div>
+  <div class="sheet">
+    <div class="grab"></div>
+    <div class="row between">
+      <div class="row gap8"><svg style="width:26px;height:26px"><use href="#logo"/></svg><span style="font-size:15px;font-weight:700">OxwaldPass SSO</span></div>
+      <span class="pill"><span class="dot" style="background:var(--accent)"></span>ECOSYSTEM</span>
+    </div>
+
+    <div class="row gap12 mt16">
+      <div class="app"><svg><use href="#a-food"/></svg></div>
+      <div style="flex:1">
+        <div style="font-size:18px;font-weight:700">Войти в OxwaldFood</div>
+        <div class="t-sub">Мгновенный вход по PKCE · без пароля</div>
+      </div>
+    </div>
+
+    <div class="card mt14 row" style="background:var(--sheetTile);padding:12px 14px">
+      <div class="avatar">А</div>
+      <div style="flex:1;min-width:0">
+        <div class="t-title" style="font-size:15px">Алексей</div>
+        <div class="t-sub">alexey@oxwald.ru · Дом «Квартира»</div>
+      </div>
+      <svg class="ic sm" style="color:var(--accent)"><use href="#i-check"/></svg>
+    </div>
+
+    <div class="row gap8 mt12" style="flex-wrap:wrap">
+      <span class="pill neutral">Профиль</span>
+      <span class="pill neutral">Семья «Квартира»</span>
+      <span class="pill neutral">Pulse</span>
+      <span class="pill neutral">Уведомления</span>
+    </div>
+
+    <button class="btn primary mt16"><svg class="ic sm"><use href="#i-bolt"/></svg>Продолжить как Алексей</button>
+    <div class="row gap8 mt10">
+      <button class="btn neutral sm" style="flex:1">Настроить права</button>
+      <button class="btn ghost sm" style="flex:1">Отмена</button>
+    </div>
+  </div>
+</div>
+</section>
+
+<!-- ===================== 11 ЦЕНТР ОБНОВЛЕНИЙ ===================== -->
+<section id="s11">
+<p class="cap"><b>11 · Центр обновлений</b> — релизы app_releases, проверка SHA-256 и подписи Ed25519</p>
+<div class="phone">
+  <div class="status"><span>9:41</span><span>●●● ▮</span></div>
+  <div class="body">
+    <div class="appbar" style="margin-bottom:12px">
+      <div class="row gap8"><span class="iconbtn fill" style="width:34px;height:34px"><svg class="ic sm"><use href="#i-back"/></svg></span><h2 style="font-size:21px">Обновления</h2></div>
+      <span class="pill ok">Ed25519</span>
+    </div>
+
+    <div class="card accent">
+      <div class="row gap12">
+        <div class="app"><svg><use href="#a-torrent"/></svg></div>
+        <div style="flex:1;min-width:0">
+          <div class="row between"><span class="t-title">OxwaldTorrent</span><span class="pill mono">v0.4.0</span></div>
+          <div class="t-sub">Установлено 0.3.2 · 18,4 МБ APK</div>
+        </div>
+      </div>
+      <p class="t-sub mt10" style="color:var(--text2)">• Поддержка LAN P2P-обнаружения<br>• Исправлен фон в Android 15</p>
+      <div class="codebox mt10" style="background:rgba(15,12,29,.55)">
+        <span class="mono" style="font-size:10.5px;color:var(--accentLight)">SHA-256: 9f4c2a…81e0b7 ✓</span>
+        <span class="t-sub" style="font-size:11px;color:var(--ok)">подпись верна</span>
+      </div>
+      <button class="btn primary mt12" style="height:42px"><svg class="ic sm"><use href="#i-download"/></svg>Обновить</button>
+    </div>
+
+    <p class="t-over mt16" style="margin-bottom:8px">Очередь и доступные приложения</p>
+    <div class="list">
+      <div class="li">
+        <div class="app sm"><svg><use href="#a-food"/></svg></div>
+        <div class="grow">
+          <div class="t">OxwaldFood <span class="mono t-sub">1.2.3</span></div>
+          <div class="s">Проверка SHA-256 · 14,1 МБ</div>
+          <div class="bar mt6"><i style="width:74%;background:var(--accent)"></i></div>
+        </div>
+        <span class="mono t-sub" style="color:var(--accent)">74%</span>
+      </div>
+      <div class="li">
+        <div class="app sm"><svg><use href="#a-audio"/></svg></div>
+        <div class="grow">
+          <div class="t">OxwaldAudio <span class="mono t-sub">0.6.1</span></div>
+          <div class="s">Не установлено · 22 МБ APK</div>
+        </div>
+        <button class="btn tonal xs">Установить</button>
+      </div>
+      <div class="li">
+        <div class="app sm"><svg><use href="#a-player"/></svg></div>
+        <div class="grow">
+          <div class="t">OxwaldPlayer <span class="mono t-sub">2.1.0</span></div>
+          <div class="s">Актуальная версия · проверено сегодня</div>
+        </div>
+        <svg class="ic sm" style="color:var(--ok)"><use href="#i-check"/></svg>
+      </div>
+      <div class="li">
+        <div class="app sm"><svg><use href="#a-ibook"/></svg></div>
+        <div class="grow">
+          <div class="t">OxwaldIBook <span class="mono t-sub">0.9.1</span></div>
+          <div class="s">Актуальная версия</div>
+        </div>
+        <svg class="ic sm" style="color:var(--ok)"><use href="#i-check"/></svg>
+      </div>
+    </div>
+  </div>
+  <nav class="nav">
+    <a class="on"><svg class="ic"><use href="#i-home"/></svg>Главная</a>
+    <a><svg class="ic"><use href="#i-pulse"/></svg>Pulse</a>
+    <a><span class="ind"><svg class="ic"><use href="#i-bell"/></svg></span>Лента</a>
+    <a><svg class="ic"><use href="#i-devices"/></svg>Устройства</a>
+    <a><svg class="ic"><use href="#i-user"/></svg>Я</a>
+  </nav>
+</div>
+</section>
+
+<!-- ===================== 12 СЕМЬЯ И КОМАНДЫ ===================== -->
+<section id="s12">
+<p class="cap"><b>12 · Семья и Команды</b> — инвариант 1 Семья + N Команд, роли, инвайт-код и QR</p>
+<div class="phone">
+  <div class="status"><span>9:41</span><span>●●● ▮</span></div>
+  <div class="body">
+    <div class="appbar" style="margin-bottom:10px">
+      <div class="row gap8"><span class="iconbtn fill" style="width:34px;height:34px"><svg class="ic sm"><use href="#i-back"/></svg></span><h2 style="font-size:21px">Семья и Команды</h2></div>
+      <span class="iconbtn fill" style="width:34px;height:34px"><svg class="ic sm"><use href="#i-plus"/></svg></span>
+    </div>
+
+    <div class="row between" style="margin-bottom:6px">
+      <p class="t-over">Семья · максимум 1</p>
+      <span class="pill" style="height:20px">1 из 1</span>
+    </div>
+    <div class="card accent">
+      <div class="row between">
+        <div><div class="t-title">Дом «Квартира»</div><div class="t-sub">Общие Food, Buffer и семейный Pulse</div></div>
+        <span class="pill">OWNER</span>
+      </div>
+      <div class="list mt10" style="background:rgba(15,12,29,.45)">
+        <div class="li" style="padding:8px 11px"><div class="avatar sm">А</div><div class="grow"><div class="t" style="font-size:13.5px">Алексей</div><div class="s">alexey@oxwald.ru</div></div><span class="pill neutral" style="height:20px">OWNER</span></div>
+        <div class="li" style="padding:8px 11px"><div class="avatar sm v2">Ан</div><div class="grow"><div class="t" style="font-size:13.5px">Аня</div><div class="s">anya@oxwald.ru</div></div><span class="pill neutral" style="height:20px">ADULT</span></div>
+      </div>
+      <div class="row gap10 mt10">
+        <div class="qr sm" data-qr="19" style="width:74px;height:74px;padding:6px;border-radius:10px"></div>
+        <div class="col gap6" style="flex:1;min-width:0">
+          <div class="t-sub" style="font-size:11.5px">Инвайт-код в семью (24 ч)</div>
+          <div class="codebox" style="padding:6px 10px">
+            <span class="mono" style="font-size:15px;font-weight:700;color:var(--accent);letter-spacing:1px">OXW-74K9</span>
+            <svg class="ic sm" style="color:var(--text3)"><use href="#i-copy"/></svg>
+          </div>
+          <div class="t-sub mono" style="font-size:10.5px">oxwald.ru/pass/i/OXW-74K9</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="row between mt16" style="margin-bottom:6px">
+      <p class="t-over">Команды · без ограничений</p>
+      <span class="t-sub accentText" style="font-size:12px">+ Создать</span>
+    </div>
+    <div class="list">
+      <div class="li">
+        <div class="tile violet"><svg class="ic sm"><use href="#i-family"/></svg></div>
+        <div class="grow"><div class="t">Студия Oxwald</div><div class="s">4 участника · Buffer, Torrent, ABook</div></div>
+        <span class="pill violet">OWNER</span>
+      </div>
+      <div class="li">
+        <div class="tile"><svg class="ic sm"><use href="#i-cpu"/></svg></div>
+        <div class="grow"><div class="t">Серверная k3s</div><div class="s">2 участника · Сервер, oxl CLI</div></div>
+        <span class="pill neutral">ADMIN</span>
+      </div>
+      <div class="li">
+        <div class="tile"><svg class="ic sm"><use href="#i-book"/></svg></div>
+        <div class="grow"><div class="t">Книжный клуб</div><div class="s">5 участников · IBook, Player</div></div>
+        <span class="pill neutral">MEMBER</span>
+      </div>
+    </div>
+  </div>
+  <nav class="nav">
+    <a><svg class="ic"><use href="#i-home"/></svg>Главная</a>
+    <a><svg class="ic"><use href="#i-pulse"/></svg>Pulse</a>
+    <a><span class="ind"><svg class="ic"><use href="#i-bell"/></svg></span>Лента</a>
+    <a><svg class="ic"><use href="#i-devices"/></svg>Устройства</a>
+    <a class="on"><svg class="ic"><use href="#i-user"/></svg>Я</a>
+  </nav>
+</div>
+</section>
+
+<!-- ===================== 13 АДМИНКА ВЛАДЕЛЬЦА ===================== -->
+<section id="s13">
+<p class="cap"><b>13 · Админка владельца</b> — режим регистрации, инвайты, заявки, AppManifest, 3-уровневые квоты Pulse</p>
+<div class="phone">
+  <div class="status"><span>9:41</span><span>●●● ▮</span></div>
+  <div class="body">
+    <div class="appbar" style="margin-bottom:8px">
+      <div class="row gap8"><span class="iconbtn fill" style="width:34px;height:34px"><svg class="ic sm"><use href="#i-back"/></svg></span><h2 style="font-size:20px">Админка</h2></div>
+      <span class="pill amber">is_owner</span>
+    </div>
+
+    <p class="t-over" style="margin-bottom:5px">Режим регистрации</p>
+    <div class="seg c3"><span class="on">Invite-only</span><span>Заявки</span><span>Закрыто</span></div>
+
+    <div class="card mt10" style="padding:11px 13px">
+      <div class="row between"><span class="t-title" style="font-size:14px">Быстрый инвайт</span><span class="t-sub">Группа: Семья ▾</span></div>
+      <div class="row gap8 mt8">
+        <div class="codebox" style="flex:1;padding:6px 10px"><span class="mono" style="font-size:14px;font-weight:700;color:var(--accent)">OXW-74K9</span><svg class="ic sm" style="color:var(--text3)"><use href="#i-copy"/></svg></div>
+        <button class="btn tonal sm" style="height:34px"><svg class="ic sm"><use href="#i-qr"/></svg>QR</button>
+      </div>
+    </div>
+
+    <p class="t-over mt12" style="margin-bottom:5px">Очередь заявок · 1</p>
+    <div class="card" style="padding:10px 12px">
+      <div class="row gap10">
+        <div class="avatar sm v3">М</div>
+        <div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:600">Мария <span class="t-sub mono">maria@oxwald.ru</span></div><div class="t-sub" style="font-size:11.5px">«Хочу в общие списки Food»</div></div>
+      </div>
+      <div class="row gap8 mt8">
+        <button class="btn primary xs" style="flex:1">Одобрить</button>
+        <button class="btn danger xs" style="flex:1">Отклонить</button>
+      </div>
+    </div>
+
+    <p class="t-over mt12" style="margin-bottom:5px">AppManifest и тиры доступа</p>
+    <div class="list">
+      <div class="li" style="padding:7px 12px"><div class="app xs"><svg><use href="#a-food"/></svg></div><div class="grow"><div class="t" style="font-size:13px">oxwald.food</div></div><span class="pill" style="height:20px">ECOSYSTEM</span></div>
+      <div class="li" style="padding:7px 12px"><div class="app xs"><svg><use href="#a-ext"/></svg></div><div class="grow"><div class="t" style="font-size:13px">home.assistant</div></div><span class="pill amber" style="height:20px">EXTERNAL</span></div>
+    </div>
+
+    <p class="t-over mt12" style="margin-bottom:5px">Квоты OxwaldPulse (3 уровня)</p>
+    <div class="card" style="padding:10px 12px">
+      <div class="row between"><span style="font-size:12px">Глобальный (сервер)</span><span class="mono t-sub">1.2 / 2.0 ГБ</span></div>
+      <div class="bar mt6"><i style="width:60%;background:var(--accent)"></i></div>
+      <div class="row between mt8"><span style="font-size:12px">Приложение: Player</span><span class="mono t-sub">310 / 512 МБ</span></div>
+      <div class="bar mt6"><i style="width:61%;background:var(--appPlayer)"></i></div>
+      <div class="row between mt8"><span style="font-size:12px">Пользователь: Алексей</span><span class="mono t-sub">180 / 512 МБ</span></div>
+      <div class="bar mt6"><i style="width:35%;background:var(--amber)"></i></div>
+    </div>
+  </div>
+  <nav class="nav">
+    <a><svg class="ic"><use href="#i-home"/></svg>Главная</a>
+    <a><svg class="ic"><use href="#i-pulse"/></svg>Pulse</a>
+    <a><span class="ind"><svg class="ic"><use href="#i-bell"/></svg></span>Лента</a>
+    <a><svg class="ic"><use href="#i-devices"/></svg>Устройства</a>
+    <a class="on"><svg class="ic"><use href="#i-user"/></svg>Я</a>
+  </nav>
+</div>
+</section>
+
+<!-- ===================== 14 АВТОМАТИЗАЦИИ (EVENT -> ACTION) ===================== -->
+<section id="s14">
+<p class="cap"><b>14 · Автоматизации</b> — конструктор правил Event → Action внутри Ленты (из AppManifest)</p>
+<div class="phone">
+  <div class="status"><span>9:41</span><span>●●● ▮</span></div>
+  <div class="body">
+    <div class="appbar" style="margin-bottom:10px"><h2>Лента</h2><span class="iconbtn fill" style="width:36px;height:36px"><svg class="ic sm"><use href="#i-plus"/></svg></span></div>
+    <div class="seg c2"><span>Уведомления · 4</span><span class="on">Автоматизации · 3</span></div>
+
+    <p class="t-over mt14" style="margin-bottom:6px">Активные правила</p>
+    <div class="list">
+      <div class="li">
+        <div class="grow">
+          <div class="flow"><div class="app xs"><svg><use href="#a-torrent"/></svg></div><b style="color:var(--text)">Torrent</b><svg class="ic sm"><use href="#i-arrow"/></svg><div class="app xs"><svg><use href="#a-player"/></svg></div><b style="color:var(--text)">Player</b></div>
+          <div class="s mt6">download_completed (audio) → импорт в «Книги»</div>
+        </div>
+        <div class="switch on"></div>
+      </div>
+      <div class="li">
+        <div class="grow">
+          <div class="flow"><div class="app xs"><svg><use href="#a-food"/></svg></div><b style="color:var(--text)">Food</b><svg class="ic sm"><use href="#i-arrow"/></svg><div class="app xs"><svg><use href="#a-buffer"/></svg></div><b style="color:var(--text)">Buffer</b></div>
+          <div class="s mt6">item_expiring (&lt;24ч) → закрепить в «Квартира»</div>
+        </div>
+        <div class="switch on"></div>
+      </div>
+      <div class="li">
+        <div class="grow">
+          <div class="flow"><div class="app xs"><svg><use href="#a-abook"/></svg></div><b style="color:var(--text)">ABook</b><svg class="ic sm"><use href="#i-arrow"/></svg><div class="app xs"><svg><use href="#a-player"/></svg></div><b style="color:var(--text)">Player</b></div>
+          <div class="s mt6">tts_finished → синхронизировать по LAN</div>
+        </div>
+        <div class="switch"></div>
+      </div>
+    </div>
+
+    <p class="t-over mt16" style="margin-bottom:6px">Новое правило (Event → Action)</p>
+    <div class="card accent">
+      <div class="t-sub" style="font-size:11.5px;color:var(--accentLight)">КОГДА (emitted_events)</div>
+      <div class="field mt6" style="height:40px;background:rgba(15,12,29,.55);color:var(--text);font-size:13px">
+        <div class="app xs"><svg><use href="#a-torrent"/></svg></div>
+        <span style="flex:1">Torrent · Загрузка завершена</span>
+        <svg class="ic sm chev"><use href="#i-chev"/></svg>
+      </div>
+      <div class="t-sub mt10" style="font-size:11.5px;color:var(--accentLight)">ТОГДА ВЫПОЛНИТЬ (supported_actions)</div>
+      <div class="field mt6" style="height:40px;background:rgba(15,12,29,.55);color:var(--text);font-size:13px">
+        <div class="app xs"><svg><use href="#a-ibook"/></svg></div>
+        <span style="flex:1">IBook · Добавить книгу (.oxibook)</span>
+        <svg class="ic sm chev"><use href="#i-chev"/></svg>
+      </div>
+      <button class="btn primary mt12" style="height:40px"><svg class="ic sm"><use href="#i-bolt"/></svg>Сохранить правило</button>
+    </div>
+  </div>
+  <nav class="nav">
+    <a><svg class="ic"><use href="#i-home"/></svg>Главная</a>
+    <a><svg class="ic"><use href="#i-pulse"/></svg>Pulse</a>
+    <a class="on"><svg class="ic"><use href="#i-bell"/></svg>Лента</a>
+    <a><svg class="ic"><use href="#i-devices"/></svg>Устройства</a>
+    <a><svg class="ic"><use href="#i-user"/></svg>Я</a>
+  </nav>
+</div>
+</section>
+
+<!-- ===================== 15 БЕЗОПАСНОСТЬ: 2FA TOTP И E2E VAULT ===================== -->
+<section id="s15">
+<p class="cap"><b>15 · Безопасность: 2FA TOTP и E2E Sync Vault</b> — мастер TOTP + коды + шифрованные бэкапы</p>
+<div class="phone">
+  <div class="status"><span>9:41</span><span>●●● ▮</span></div>
+  <div class="body">
+    <div class="appbar" style="margin-bottom:10px">
+      <div class="row gap8"><span class="iconbtn fill" style="width:34px;height:34px"><svg class="ic sm"><use href="#i-back"/></svg></span><h2 style="font-size:20px">2FA и Sync Vault</h2></div>
+      <span class="pill ok">E2E</span>
+    </div>
+
+    <p class="t-over" style="margin-bottom:6px">Мастер 2FA TOTP (RFC 6238)</p>
+    <div class="card" style="padding:12px">
+      <div class="row gap12">
+        <div class="qr sm" data-qr="42"></div>
+        <div class="col gap6" style="flex:1;min-width:0">
+          <div style="font-size:13.5px;font-weight:600">Aegis / Bitwarden</div>
+          <div class="t-sub" style="font-size:11.5px">Отсканируйте QR или введите ключ вручную</div>
+          <div class="codebox" style="padding:5px 8px"><span class="mono" style="font-size:11px;color:var(--accentLight)">JBSW·Y3DP·EHPK</span><svg class="ic sm" style="width:14px;color:var(--text3)"><use href="#i-copy"/></svg></div>
+          <div class="field focus" style="height:34px;font-size:13px;padding:0 10px"><span class="mono" style="letter-spacing:3px">482 910</span><span class="pill ok" style="margin-left:auto;height:20px">ок</span></div>
+        </div>
+      </div>
+      <div class="t-over mt10" style="margin-bottom:5px">Коды восстановления (8 из 10)</div>
+      <div class="backups mono">
+        <span>K9M2-P4X8</span><span>Q7L1-V6N3</span>
+        <span class="used">D3R8-W2J5</span><span>T5H9-C1B4</span>
+      </div>
+    </div>
+
+    <div class="row between mt14" style="margin-bottom:6px">
+      <p class="t-over">E2E Sync Vault</p>
+      <span class="mono t-sub">142 / 500 МБ</span>
+    </div>
+    <div class="bar" style="margin-bottom:10px"><i style="width:28%;background:var(--accent)"></i></div>
+    <div class="list">
+      <div class="li" style="padding:9px 12px"><div class="app sm"><svg><use href="#a-player"/></svg></div><div class="grow"><div class="t">OxwaldPlayer · статистика</div><div class="s">v14 · 84 МБ · сегодня 09:15</div></div><span class="pill ok" style="height:20px">E2E</span></div>
+      <div class="li" style="padding:9px 12px"><div class="app sm"><svg><use href="#a-ibook"/></svg></div><div class="grow"><div class="t">OxwaldIBook · закладки</div><div class="s">v7 · 36 МБ · вчера</div></div><span class="pill ok" style="height:20px">E2E</span></div>
+      <div class="li" style="padding:9px 12px"><div class="app sm"><svg><use href="#a-audio"/></svg></div><div class="grow"><div class="t">OxwaldAudio · профили</div><div class="s">v3 · 22 МБ · 3 дн назад</div></div><span class="pill ok" style="height:20px">E2E</span></div>
+    </div>
+    <button class="btn tonal mt10" style="height:40px"><svg class="ic sm"><use href="#i-sync"/></svg>Синхронизировать сейчас</button>
+  </div>
+  <nav class="nav">
+    <a><svg class="ic"><use href="#i-home"/></svg>Главная</a>
+    <a><svg class="ic"><use href="#i-pulse"/></svg>Pulse</a>
+    <a><span class="ind"><svg class="ic"><use href="#i-bell"/></svg></span>Лента</a>
+    <a><svg class="ic"><use href="#i-devices"/></svg>Устройства</a>
+    <a class="on"><svg class="ic"><use href="#i-user"/></svg>Я</a>
+  </nav>
+</div>
+</section>
+
+<!-- ===================== 16 OXWALD WRAPPED ===================== -->
+<section id="s16">
+<p class="cap"><b>16 · Oxwald Wrapped</b> — годовые итоги экосистемы внутри Pulse (агрегаты без ИИ)</p>
+<div class="phone">
+  <div class="status"><span>9:41</span><span>●●● ▮</span></div>
+  <div class="body">
+    <div class="appbar" style="margin-bottom:10px">
+      <div class="row gap8"><span class="iconbtn fill" style="width:34px;height:34px"><svg class="ic sm"><use href="#i-back"/></svg></span><h2 style="font-size:21px">Wrapped 2026</h2></div>
+      <span class="pill"><svg class="ic sm" style="width:13px"><use href="#i-sparkle"/></svg>Итоги</span>
+    </div>
+
+    <div class="card wrapped" style="padding:18px;text-align:center">
+      <span class="pill violet" style="margin-bottom:10px">Алексей · 5 приложений</span>
+      <div style="font-size:40px;font-weight:700;letter-spacing:-1px;color:var(--accent)">1 184 ч</div>
+      <div class="t-body mt6">в экосистеме Oxwald за год</div>
+      <div class="row mt14" style="justify-content:center;gap:8px">
+        <div class="app sm"><svg><use href="#a-player"/></svg></div>
+        <div class="app sm"><svg><use href="#a-food"/></svg></div>
+        <div class="app sm"><svg><use href="#a-buffer"/></svg></div>
+        <div class="app sm"><svg><use href="#a-torrent"/></svg></div>
+        <div class="app sm"><svg><use href="#a-ibook"/></svg></div>
+      </div>
+    </div>
+
+    <div class="row gap8 mt10">
+      <div class="card" style="flex:1;padding:12px">
+        <div class="t-over">Топ-приложение</div>
+        <div class="row gap8 mt8"><div class="app xs"><svg><use href="#a-player"/></svg></div><span style="font-size:15px;font-weight:700">Player</span></div>
+        <div class="t-sub mt6">642 ч · 19 аудиокниг</div>
+      </div>
+      <div class="card" style="flex:1;padding:12px">
+        <div class="t-over">Спасено еды</div>
+        <div style="font-size:24px;font-weight:700;color:var(--ok);margin-top:6px">1 240</div>
+        <div class="t-sub">≈ 18 600 ₽ сэкономлено</div>
+      </div>
+    </div>
+
+    <div class="list mt10">
+      <div class="li" style="padding:9px 13px"><div class="app sm"><svg><use href="#a-buffer"/></svg></div><div class="grow"><div class="t">14 820 клипов синхронизировано</div><div class="s">самая частая пара: Desktop-PC ↔ Pixel 8</div></div></div>
+      <div class="li" style="padding:9px 13px"><div class="app sm"><svg><use href="#a-torrent"/></svg></div><div class="grow"><div class="t">4,6 ТБ скачано · рейтинг 2.1</div><div class="s">пик активности — ноябрь (580 ГБ)</div></div></div>
+      <div class="li" style="padding:9px 13px"><div class="tile mint" style="width:36px;height:36px"><svg class="ic sm"><use href="#i-pulse"/></svg></div><div class="grow"><div class="t">Рекордная серия: 47 дней подряд</div><div class="s">любимый день недели — суббота</div></div></div>
+    </div>
+
+    <button class="btn primary mt12" style="height:44px"><svg class="ic sm"><use href="#i-share"/></svg>Поделиться карточкой итогов</button>
+  </div>
+  <nav class="nav">
+    <a><svg class="ic"><use href="#i-home"/></svg>Главная</a>
+    <a class="on"><svg class="ic"><use href="#i-pulse"/></svg>Pulse</a>
+    <a><span class="ind"><svg class="ic"><use href="#i-bell"/></svg></span>Лента</a>
+    <a><svg class="ic"><use href="#i-devices"/></svg>Устройства</a>
+    <a><svg class="ic"><use href="#i-user"/></svg>Я</a>
+  </nav>
+</div>
+</section>
+
+<!-- ===================== 17 ANDROID SHARE SHEET (РОУТИНГ) ===================== -->
+<section id="s17">
+<p class="cap"><b>17 · Android Share Sheet</b> — умный роутинг файлов/magnet/текста по AppManifest</p>
+<div class="phone">
+  <div class="status"><span>9:41</span><span>●●● ▮</span></div>
+  <div class="body col" style="opacity:.38;padding-top:40px">
+    <div class="card" style="height:180px"></div>
+    <div class="card mt12" style="height:120px"></div>
+  </div>
+  <div class="scrim"></div>
+  <div class="sheet">
+    <div class="grab"></div>
+    <div class="row between">
+      <div class="row gap8"><svg style="width:24px;height:24px"><use href="#logo"/></svg><span style="font-size:15px;font-weight:700">Поделиться через OxwaldPass</span></div>
+      <span class="pill">AppManifest</span>
+    </div>
+
+    <div class="card mt12 row" style="background:var(--sheetTile);padding:11px 13px">
+      <div class="tile mint"><svg class="ic sm"><use href="#i-file"/></svg></div>
+      <div style="flex:1;min-width:0">
+        <div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Dune.Part.Two.oxibook</div>
+        <div class="t-sub mono" style="font-size:11.5px">48,2 МБ · .oxibook · &gt; 25 МБ</div>
+      </div>
+    </div>
+
+    <p class="t-over mt14" style="margin-bottom:6px">Лучшее совпадение по file_handlers</p>
+    <div class="card accent row" style="padding:11px 13px">
+      <div class="app sm"><svg><use href="#a-ibook"/></svg></div>
+      <div style="flex:1;min-width:0">
+        <div style="font-size:14.5px;font-weight:600">Открыть в OxwaldIBook</div>
+        <div class="t-sub" style="font-size:11.5px">поддерживает .oxibook / .epub · установлено</div>
+      </div>
+      <button class="btn primary xs">Открыть</button>
+    </div>
+
+    <p class="t-over mt14" style="margin-bottom:6px">Другие варианты доставки</p>
+    <div class="list" style="background:var(--sheetTile)">
+      <div class="li" style="border-color:#332D4F;padding:9px 12px">
+        <div class="app sm"><svg><use href="#a-torrent"/></svg></div>
+        <div class="grow"><div class="t" style="font-size:13.5px">Передать через OxwaldTorrent</div><div class="s">файл &gt; 25 МБ · Личное / Семья / Команда</div></div>
+        <svg class="ic sm chev"><use href="#i-chev"/></svg>
+      </div>
+      <div class="li" style="border-color:#332D4F;padding:9px 12px">
+        <div class="app sm"><svg><use href="#a-buffer"/></svg></div>
+        <div class="grow"><div class="t" style="font-size:13.5px">Отправить в OxwaldBuffer</div><div class="s">выбор контекста: Дом «Квартира» ▾</div></div>
+        <svg class="ic sm chev"><use href="#i-chev"/></svg>
+      </div>
+    </div>
+
+    <div class="row between mt14">
+      <span class="t-sub" style="font-size:12px">Авто-роутинг для <span class="mono">.oxibook</span> в 1 клик</span>
+      <div class="switch on"></div>
+    </div>
   </div>
 </div>
 </section>
@@ -603,13 +1159,31 @@ header.page p{color:var(--text3);font-size:14px;margin-top:2px}
 </div>
 
 <script>
-// декоративный псевдо-QR (детерминированный)
+// Детерминированный псевдо-QR для всех контейнеров [data-qr]
 (function(){
-  const el=document.getElementById('qr');let s=7;const n=21;
-  const rnd=()=>{s=(s*9301+49297)%233280;return s/233280};
-  const finder=(r,c)=>{for(const[fr,fc]of[[0,0],[0,14],[14,0]]){const y=r-fr,x=c-fc;if(y>=0&&y<7&&x>=0&&x<7){return(y==0||y==6||x==0||x==6)||(y>=2&&y<=4&&x>=2&&x<=4)?1:0}}return -1};
-  let h='';for(let r=0;r<n;r++)for(let c=0;c<n;c++){const f=finder(r,c);const b=f===-1?(rnd()>.52):f;h+='<i'+(b?' class="b"':'')+'></i>'}
-  el.innerHTML=h;
+  const n=21;
+  const finder=(r,c)=>{
+    for(const[fr,fc]of[[0,0],[0,14],[14,0]]){
+      const y=r-fr,x=c-fc;
+      if(y>=0&&y<7&&x>=0&&x<7){
+        return(y===0||y===6||x===0||x===6)||(y>=2&&y<=4&&x>=2&&x<=4)?1:0;
+      }
+    }
+    return -1;
+  };
+  document.querySelectorAll('[data-qr]').forEach(el=>{
+    let s=parseInt(el.getAttribute('data-qr'),10)||7;
+    const rnd=()=>{s=(s*9301+49297)%233280;return s/233280};
+    let h='';
+    for(let r=0;r<n;r++){
+      for(let c=0;c<n;c++){
+        const f=finder(r,c);
+        const b=f===-1?(rnd()>.52):f;
+        h+='<i'+(b?' class="b"':'')+'></i>';
+      }
+    }
+    el.innerHTML=h;
+  });
 })();
 </script>
 </body>

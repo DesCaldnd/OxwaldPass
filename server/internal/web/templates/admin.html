@@ -1,0 +1,298 @@
+{{define "content"}}
+<div class="page-head">
+  <div>
+    <h1>Панель администратора</h1>
+    <p>Управление регистрацией, приглашениями, заявками, AppManifest и 3-уровневыми квотами OxwaldPulse</p>
+  </div>
+  <span class="pill amber">is_owner = true</span>
+</div>
+
+<div id="admin-toast" class="alert hidden" style="margin-bottom:16px"></div>
+
+<!-- 1. Registration Mode + 1-Click Invite Generator -->
+<div class="grid-2">
+  <section class="card glow">
+    <div class="row between">
+      <div>
+        <div class="t-over">Режим регистрации</div>
+        <div class="t-title mt6">Доступ к созданию аккаунтов</div>
+      </div>
+      <span class="pill" id="reg-mode-badge">{{.RegistrationMode}}</span>
+    </div>
+    <div class="seg c3 mt16" id="reg-mode-seg">
+      <button type="button" data-mode="INVITE_ONLY" class="{{if eq .RegistrationMode "INVITE_ONLY"}}on{{end}}" onclick="setRegMode('INVITE_ONLY')">Invite-only</button>
+      <button type="button" data-mode="APPROVAL_QUEUE" class="{{if eq .RegistrationMode "APPROVAL_QUEUE"}}on{{end}}" onclick="setRegMode('APPROVAL_QUEUE')">Заявки</button>
+      <button type="button" data-mode="CLOSED" class="{{if eq .RegistrationMode "CLOSED"}}on{{end}}" onclick="setRegMode('CLOSED')">Закрыто</button>
+    </div>
+    <p class="t-sub mt12">Изменения применяются немедленно на <span class="mono">/pass/register</span> без перезапуска сервера.</p>
+  </section>
+
+  <section class="card accent">
+    <div class="t-over">Быстрый инвайт в 1 клик</div>
+    <div class="t-title mt6">Создать приглашение</div>
+    <div class="row gap8 mt12 wrap">
+      <select class="input sm" id="invite-group-type" style="flex:1;min-width:130px">
+        <option value="NONE">Просто аккаунт</option>
+        <option value="FAMILY">Сразу в Семью</option>
+        <option value="TEAM">Сразу в Команду</option>
+      </select>
+      <input class="input sm" id="invite-max-uses" type="number" min="1" max="100" value="1" style="width:82px" title="Макс. использований">
+      <button type="button" class="btn primary sm" onclick="createInvite()">+ Создать</button>
+    </div>
+    <div id="invite-result" class="mt12 hidden">
+      <div class="codebox">
+        <span class="mono accent-text" style="font-size:17px;font-weight:700;letter-spacing:1px" id="new-invite-code">OXW-XXXX</span>
+        <button type="button" class="btn tonal sm" onclick="copyInviteLink()">Копировать ссылку</button>
+      </div>
+      <div class="t-sub mono mt6" style="font-size:11.5px;word-break:break-all" id="new-invite-url"></div>
+    </div>
+  </section>
+</div>
+
+<!-- 2. Active Invites & Pending Access Requests -->
+<div class="grid-2 mt16">
+  <section class="card">
+    <div class="row between" style="margin-bottom:12px">
+      <div>
+        <div class="t-over">Активные приглашения</div>
+        <div class="t-title mt6">Коды и ссылки</div>
+      </div>
+      <span class="pill neutral">{{len .Invites}}</span>
+    </div>
+    <div class="table-wrap">
+      <table class="tbl" id="invites-table">
+        <thead>
+          <tr><th>Код</th><th>Группа</th><th>Исп.</th><th></th></tr>
+        </thead>
+        <tbody>
+          {{if .Invites}}
+            {{range .Invites}}
+            <tr data-invite-id="{{.ID}}">
+              <td class="mono accent-text" style="font-weight:600">{{.Code}}</td>
+              <td><span class="pill neutral">{{if .TargetGroupType}}{{.TargetGroupType}}{{else}}NONE{{end}}</span></td>
+              <td class="mono">{{.UsedCount}}/{{.MaxUses}}</td>
+              <td style="text-align:right">
+                <button type="button" class="btn danger sm" onclick="revokeInvite('{{.ID}}')">Отозвать</button>
+              </td>
+            </tr>
+            {{end}}
+          {{else}}
+            <tr><td colspan="4" class="t-sub">Нет активных приглашений</td></tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="row between" style="margin-bottom:12px">
+      <div>
+        <div class="t-over">Очередь заявок (APPROVAL_QUEUE)</div>
+        <div class="t-title mt6">Запросы на регистрацию</div>
+      </div>
+      <span class="pill violet">{{len .AccessRequests}}</span>
+    </div>
+    <div class="table-wrap">
+      <table class="tbl" id="requests-table">
+        <thead>
+          <tr><th>Пользователь</th><th>Комментарий</th><th>Статус</th><th></th></tr>
+        </thead>
+        <tbody>
+          {{if .AccessRequests}}
+            {{range .AccessRequests}}
+            <tr data-request-id="{{.ID}}">
+              <td>
+                <div style="font-weight:600">{{if .DisplayName}}{{.DisplayName}}{{else}}{{.Username}}{{end}}</div>
+                <div class="t-sub mono" style="font-size:11.5px">{{.Email}}</div>
+              </td>
+              <td class="t-sub">{{.Note}}</td>
+              <td>
+                {{if eq .Status "PENDING"}}<span class="pill amber">PENDING</span>
+                {{else if eq .Status "APPROVED"}}<span class="pill ok">APPROVED</span>
+                {{else}}<span class="pill danger">{{.Status}}</span>{{end}}
+              </td>
+              <td style="text-align:right;white-space:nowrap">
+                {{if eq .Status "PENDING"}}
+                <button type="button" class="btn primary sm" onclick="reviewRequest('{{.ID}}','approve')">Одобрить</button>
+                <button type="button" class="btn danger sm" onclick="reviewRequest('{{.ID}}','reject')">Отклонить</button>
+                {{end}}
+              </td>
+            </tr>
+            {{end}}
+          {{else}}
+            <tr><td colspan="4" class="t-sub">Заявок пока нет</td></tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<!-- 3. 3-Level OxwaldPulse Quotas -->
+<section class="card mt16">
+  <div class="row between wrap" style="margin-bottom:14px">
+    <div>
+      <div class="t-over">3-уровневый контроль объёма</div>
+      <div class="t-title mt6">Квоты OxwaldPulse (Global / App / User)</div>
+    </div>
+    <span class="pill">Quota Pruner · 90% → 75%</span>
+  </div>
+  <div class="col gap12">
+    {{range .Quotas}}
+    <div class="card inset" style="padding:13px 15px">
+      <div class="row between wrap gap8">
+        <div>
+          <span class="pill {{if eq .ScopeType "GLOBAL"}}ok{{else if eq .ScopeType "APP"}}violet{{else}}amber{{end}}">{{.ScopeType}}</span>
+          <b style="margin-left:8px">{{if .Label}}{{.Label}}{{else}}{{.ScopeID}}{{end}}</b>
+          <span class="mono t-sub" style="margin-left:6px;font-size:12px">({{.ScopeID}})</span>
+        </div>
+        <div class="row gap8">
+          <span class="mono t-sub">{{formatBytes .UsedBytes}} / {{formatBytes .MaxBytes}}</span>
+          <input class="input sm mono" type="number" min="1" value="{{bytesToMB .MaxBytes}}" id="quota-{{.ScopeType}}-{{.ScopeID}}" style="width:96px">
+          <span class="t-sub">МБ</span>
+          <button type="button" class="btn tonal sm" onclick="saveQuota('{{.ScopeType}}','{{.ScopeID}}')">Сохранить</button>
+        </div>
+      </div>
+      <div class="bar mt8"><i style="width:{{percent .UsedBytes .MaxBytes}}%"></i></div>
+    </div>
+    {{else}}
+    <div class="t-sub">Квоты ещё не настроены.</div>
+    {{end}}
+  </div>
+</section>
+
+<!-- 4. AppManifest Registry -->
+<section class="card mt16">
+  <div class="row between wrap" style="margin-bottom:14px">
+    <div>
+      <div class="t-over">Реестр приложений и OAuth-клиентов</div>
+      <div class="t-title mt6">AppManifest и тиры доступа</div>
+    </div>
+    <span class="pill neutral">{{len .Apps}} прил.</span>
+  </div>
+  <div class="table-wrap">
+    <table class="tbl" id="apps-table">
+      <thead>
+        <tr><th>App ID</th><th>Название</th><th>Тир</th><th>Скоупы</th><th></th></tr>
+      </thead>
+      <tbody>
+        {{if .Apps}}
+          {{range .Apps}}
+          <tr data-app-id="{{.AppID}}">
+            <td class="mono" style="font-weight:600">{{.AppID}}</td>
+            <td>{{.Name}}</td>
+            <td>
+              {{if eq .Tier "ECOSYSTEM"}}<span class="pill">ECOSYSTEM</span>
+              {{else}}<span class="pill amber">EXTERNAL</span>{{end}}
+            </td>
+            <td class="mono t-sub" style="font-size:12px">{{join .AllowedScopes ", "}}</td>
+            <td style="text-align:right">
+              <button type="button" class="btn danger sm" onclick="deleteApp('{{.AppID}}')">Удалить</button>
+            </td>
+          </tr>
+          {{end}}
+        {{else}}
+          <tr><td colspan="5" class="t-sub">Нет зарегистрированных приложений</td></tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+
+  <form id="add-app-form" class="row wrap gap8 mt16" onsubmit="addApp(event)">
+    <input class="input sm mono" id="app-id" placeholder="app_id (напр. oxwald.food)" required style="flex:1;min-width:160px">
+    <input class="input sm" id="app-name" placeholder="Название" required style="flex:1;min-width:150px">
+    <select class="input sm" id="app-tier" style="width:150px">
+      <option value="ECOSYSTEM">ECOSYSTEM</option>
+      <option value="EXTERNAL">EXTERNAL</option>
+    </select>
+    <input class="input sm mono" id="app-redirect" placeholder="Redirect URI" style="flex:1;min-width:200px">
+    <button type="submit" class="btn primary sm">Добавить AppManifest</button>
+  </form>
+</section>
+
+<script>
+function showAdminToast(msg, ok){
+  var el = document.getElementById('admin-toast');
+  el.textContent = msg;
+  el.className = 'alert ' + (ok ? 'ok' : 'error');
+}
+async function setRegMode(mode){
+  var r = await fetch('/pass/api/v1/admin/registration', {
+    method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify({mode:mode})
+  });
+  var d = await r.json();
+  if (!r.ok){ showAdminToast(d.message || 'Ошибка смены режима', false); return; }
+  document.getElementById('reg-mode-badge').textContent = d.mode;
+  document.querySelectorAll('#reg-mode-seg button').forEach(function(b){ b.classList.toggle('on', b.dataset.mode===d.mode); });
+  showAdminToast('Режим регистрации изменён на ' + d.mode, true);
+}
+async function createInvite(){
+  var r = await fetch('/pass/api/v1/admin/invites', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({
+      target_group_type: document.getElementById('invite-group-type').value,
+      max_uses: parseInt(document.getElementById('invite-max-uses').value || '1', 10),
+      expires_in_hours: 24
+    })
+  });
+  var d = await r.json();
+  if (!r.ok){ showAdminToast(d.message || 'Не удалось создать инвайт', false); return; }
+  document.getElementById('new-invite-code').textContent = d.code;
+  document.getElementById('new-invite-url').textContent = d.share_url || (window.location.origin + '/pass/register?code=' + encodeURIComponent(d.code));
+  document.getElementById('invite-result').classList.remove('hidden');
+  showAdminToast('Инвайт ' + d.code + ' создан', true);
+}
+function copyInviteLink(){
+  var url = document.getElementById('new-invite-url').textContent;
+  if (navigator.clipboard && url){ navigator.clipboard.writeText(url); showAdminToast('Ссылка скопирована', true); }
+}
+async function revokeInvite(id){
+  var r = await fetch('/pass/api/v1/admin/invites/' + encodeURIComponent(id), {method:'DELETE'});
+  if (!r.ok){ showAdminToast('Ошибка отзыва инвайта', false); return; }
+  var row = document.querySelector('tr[data-invite-id="' + id + '"]');
+  if (row) row.remove();
+  showAdminToast('Инвайт отозван', true);
+}
+async function reviewRequest(id, action){
+  var r = await fetch('/pass/api/v1/admin/requests/' + encodeURIComponent(id) + '/' + action, {method:'POST'});
+  if (!r.ok){ showAdminToast('Ошибка обработки заявки', false); return; }
+  showAdminToast(action === 'approve' ? 'Заявка одобрена' : 'Заявка отклонена', true);
+  window.location.reload();
+}
+async function saveQuota(scopeType, scopeId){
+  var input = document.getElementById('quota-' + scopeType + '-' + scopeId);
+  var mb = parseInt(input.value || '0', 10);
+  var r = await fetch('/pass/api/v1/admin/pulse-quotas', {
+    method:'PUT', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({scope_type:scopeType, scope_id:scopeId, max_bytes: mb * 1024 * 1024})
+  });
+  var d = await r.json();
+  if (!r.ok){ showAdminToast(d.message || 'Ошибка обновления квоты', false); return; }
+  showAdminToast('Квота ' + scopeType + ' (' + scopeId + ') обновлена: ' + mb + ' МБ', true);
+}
+async function addApp(e){
+  e.preventDefault();
+  var redirect = document.getElementById('app-redirect').value.trim();
+  var r = await fetch('/pass/api/v1/admin/apps', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({
+      app_id: document.getElementById('app-id').value.trim(),
+      name: document.getElementById('app-name').value.trim(),
+      tier: document.getElementById('app-tier').value,
+      redirect_uris: redirect ? [redirect] : [],
+      allowed_scopes: document.getElementById('app-tier').value === 'EXTERNAL' ? ['openid','profile','email'] : ['openid','profile','email','pulse:write','devices:read']
+    })
+  });
+  if (!r.ok){ showAdminToast('Ошибка добавления приложения', false); return; }
+  showAdminToast('Приложение сохранено', true);
+  window.location.reload();
+}
+async function deleteApp(appId){
+  var r = await fetch('/pass/api/v1/admin/apps/' + encodeURIComponent(appId), {method:'DELETE'});
+  if (!r.ok){ showAdminToast('Ошибка удаления приложения', false); return; }
+  var row = document.querySelector('tr[data-app-id="' + appId + '"]');
+  if (row) row.remove();
+  showAdminToast('Приложение ' + appId + ' удалено', true);
+}
+</script>
+{{end}}
