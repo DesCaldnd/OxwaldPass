@@ -23,6 +23,7 @@ import (
 	"github.com/DesCaldnd/OxwaldPass/server/internal/pulse"
 	"github.com/DesCaldnd/OxwaldPass/server/internal/registration"
 	"github.com/DesCaldnd/OxwaldPass/server/internal/web"
+	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -57,6 +58,9 @@ type webAdapter struct {
 	pulsePruner        *pulse.Pruner
 	passkeys           *auth.WebAuthnManager
 	androidFingerprint string
+	ibookPasskeys      *webauthn.WebAuthn
+	ibookFingerprint   string
+	ibookPasskeyOrigin string
 
 	consentMu sync.Mutex
 	consents  map[string]pendingConsent
@@ -314,6 +318,15 @@ func (a *webAdapter) Login(ctx context.Context, req web.LoginRequest) (*web.Toke
 }
 
 func (a *webAdapter) verifyWebCredentials(ctx context.Context, identifier, password, totpCode string) (*web.User, error) {
+	return verifyWebCredentialsWith(ctx, a.pool, identifier, password, totpCode, false)
+}
+
+type credentialQueries interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}
+
+func verifyWebCredentialsWith(ctx context.Context, queries credentialQueries, identifier, password, totpCode string, hideMissingUser bool) (*web.User, error) {
 	ident := strings.TrimSpace(identifier)
 	if ident == "" || password == "" {
 		return nil, web.ErrUnauthorized
@@ -336,18 +349,25 @@ WHERE u.username = $1 OR u.email = $1`
 		totpEnabled  *time.Time
 		backupHashes []string
 	)
-	err := a.pool.QueryRow(ctx, q, ident).Scan(
+	err := queries.QueryRow(ctx, q, ident).Scan(
 		&uid, &u.Username, &u.DisplayName, &u.Email, &u.AvatarURL,
 		&passwordHash, &u.IsOwner, &disabledAt, &u.CreatedAt,
 		&totpSecret, &totpEnabled, &backupHashes,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
+			if hideMissingUser {
+				// Use the normal Argon2id cost for an unknown account as well.
+				_, _ = auth.VerifyPassword(password, "$argon2id$v=19$m=65536,t=3,p=2$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+			}
 			return nil, web.ErrUnauthorized
 		}
 		return nil, err
 	}
 	if disabledAt != nil {
+		if hideMissingUser {
+			_, _ = auth.VerifyPassword(password, passwordHash)
+		}
 		return nil, web.ErrForbidden
 	}
 	u.ID = uid.String()
@@ -368,7 +388,7 @@ WHERE u.username = $1 OR u.email = $1`
 			if !matched {
 				return nil, web.ErrInvalidTOTP
 			}
-			tag, err := a.pool.Exec(ctx, `
+			tag, err := queries.Exec(ctx, `
 UPDATE user_totp SET backup_codes_hashes = $2
 WHERE user_id = $1 AND secret_enc = $3 AND backup_codes_hashes = $4 AND enabled_at IS NOT NULL`,
 				uid, remaining, totpSecret, backupHashes)

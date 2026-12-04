@@ -175,23 +175,32 @@ func (h *Handler) handlePasskeyRevoke(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) handleDigitalAssetLinks(w http.ResponseWriter, r *http.Request) {
-	backend, ok := h.deps.Auth.(PasskeyBackend)
-	if !ok || backend.AndroidPasskeyFingerprint() == "" {
+	links := make([]map[string]any, 0, 2)
+	if backend, ok := h.deps.Auth.(PasskeyBackend); ok && backend.AndroidPasskeyFingerprint() != "" {
+		links = append(links, androidAssetLink("ru.oxwald.pass", backend.AndroidPasskeyFingerprint(),
+			"delegate_permission/common.get_login_creds", "delegate_permission/common.handle_all_urls"))
+	}
+	if backend, ok := h.deps.Auth.(interface{ IBookPasskeyFingerprint() string }); ok && backend.IBookPasskeyFingerprint() != "" {
+		links = append(links, androidAssetLink("ru.oxwald.oxwaldibook", backend.IBookPasskeyFingerprint(),
+			"delegate_permission/common.get_login_creds"))
+	}
+	if len(links) == 0 {
 		http.NotFound(w, r)
 		return
 	}
 	w.Header().Set("Cache-Control", "public, max-age=300")
-	writeJSON(w, http.StatusOK, []map[string]any{{
-		"relation": []string{
-			"delegate_permission/common.get_login_creds",
-			"delegate_permission/common.handle_all_urls",
-		},
+	writeJSON(w, http.StatusOK, links)
+}
+
+func androidAssetLink(packageName, fingerprint string, relations ...string) map[string]any {
+	return map[string]any{
+		"relation": relations,
 		"target": map[string]any{
 			"namespace":                "android_app",
-			"package_name":             "ru.oxwald.pass",
-			"sha256_cert_fingerprints": []string{backend.AndroidPasskeyFingerprint()},
+			"package_name":             packageName,
+			"sha256_cert_fingerprints": []string{fingerprint},
 		},
-	}})
+	}
 }
 
 func (h *Handler) handleSecurityPage(w http.ResponseWriter, r *http.Request) {
