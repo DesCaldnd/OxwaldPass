@@ -113,8 +113,20 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
           mkdir -p "$RUNNER_TEMP/oxwald-artifacts"
           cp "$apk" "$RUNNER_TEMP/oxwald-artifacts/OxwaldPass-android.apk"
-      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+      - name: Upload signed APK
+        id: upload-android
         if: inputs.release-version != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: android-release
+          path: ${{ runner.temp }}/oxwald-artifacts/OxwaldPass-android.apk
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+      - name: Retry upload of signed APK
+        if: ${{ !cancelled() && steps.upload-android.outcome == 'failure' }}
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
           name: android-release
           path: ${{ runner.temp }}/oxwald-artifacts/OxwaldPass-android.apk
