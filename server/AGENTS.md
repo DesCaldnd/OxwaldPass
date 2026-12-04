@@ -50,6 +50,7 @@ Compiled into a single static Go binary (`cmd/oxwaldpass`) serving HTTP/1.1, OID
 | `HDD_STORAGE_DIR` | `/mnt/hdd/oxwaldpass` | Local RAID1 HDD mount for Vault blobs and app releases |
 | `REDIS_URL` | *(empty)* | Optional Redis URL for multi-replica pub/sub |
 | `SIGNING_KEY_SEED` | *(empty)* | Secret seed for AES-256-GCM encryption of Ed25519 private keys in PostgreSQL |
+| `WEBAUTHN_IBOOK_ANDROID_SHA256` | OxwaldIBook release certificate | Android signing certificate fingerprint for OxwaldIBook passkeys. Set an empty value to disable OxwaldIBook passkeys. |
 | `SESSION_SLIDING_DAYS` | `180` | Refresh token sliding expiration window (days) |
 | `ACCESS_TOKEN_TTL_MIN` | `15` | EdDSA JWT access token lifetime (minutes) |
 | `OFFLINE_PASSPORT_DAYS` | `30` | Signed offline passport lifetime (days) |

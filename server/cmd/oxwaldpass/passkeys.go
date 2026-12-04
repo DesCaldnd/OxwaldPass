@@ -13,6 +13,7 @@ import (
 
 	"github.com/DesCaldnd/OxwaldPass/server/internal/auth"
 	"github.com/DesCaldnd/OxwaldPass/server/internal/web"
+	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
@@ -26,22 +27,52 @@ func (a *webAdapter) configurePasskeys() error {
 	}
 	origins := []string{issuer.Scheme + "://" + issuer.Host}
 	if configured := a.cfg.WebAuthnAndroidSHA256; configured != "" {
-		digest, err := hex.DecodeString(strings.ReplaceAll(configured, ":", ""))
-		if err != nil || len(digest) != 32 {
-			return errors.New("invalid Android signing certificate fingerprint")
+		fingerprint, origin, err := androidPasskeyTrust(configured)
+		if err != nil {
+			return err
 		}
-		origins = append(origins, "android:apk-key-hash:"+base64.RawURLEncoding.EncodeToString(digest))
-		octets := make([]string, 0, len(digest))
-		for _, octet := range digest {
-			octets = append(octets, strings.ToUpper(hex.EncodeToString([]byte{octet})))
-		}
-		a.androidFingerprint = strings.Join(octets, ":")
+		origins = append(origins, origin)
+		a.androidFingerprint = fingerprint
 	}
 	a.passkeys, err = auth.NewWebAuthnManager(issuer.Hostname(), "OxwaldPass", origins, auth.NewPGWebAuthnStore(a.pool))
-	return err
+	if err != nil || a.cfg.WebAuthnIBookSHA256 == "" {
+		return err
+	}
+	fingerprint, origin, err := androidPasskeyTrust(a.cfg.WebAuthnIBookSHA256)
+	if err != nil {
+		return err
+	}
+	if fingerprint == a.androidFingerprint {
+		return errors.New("OxwaldIBook and OxwaldPass must have different Android signing certificates")
+	}
+	a.ibookPasskeys, err = webauthn.New(&webauthn.Config{
+		RPID:            issuer.Hostname(),
+		RPDisplayName:   "OxwaldPass",
+		RPOrigins:       []string{origins[0]},
+		RPOpaqueOrigins: []string{origin},
+	})
+	if err != nil {
+		return err
+	}
+	a.ibookFingerprint, a.ibookPasskeyOrigin = fingerprint, origin
+	return nil
 }
 
 func (a *webAdapter) AndroidPasskeyFingerprint() string { return a.androidFingerprint }
+
+func (a *webAdapter) IBookPasskeyFingerprint() string { return a.ibookFingerprint }
+
+func androidPasskeyTrust(configured string) (fingerprint, origin string, err error) {
+	digest, err := hex.DecodeString(strings.ReplaceAll(configured, ":", ""))
+	if err != nil || len(digest) != 32 {
+		return "", "", errors.New("invalid Android signing certificate fingerprint")
+	}
+	octets := make([]string, 0, len(digest))
+	for _, octet := range digest {
+		octets = append(octets, strings.ToUpper(hex.EncodeToString([]byte{octet})))
+	}
+	return strings.Join(octets, ":"), "android:apk-key-hash:" + base64.RawURLEncoding.EncodeToString(digest), nil
+}
 
 func (a *webAdapter) findPasskeyUser(ctx context.Context, identifier string) (*web.User, uuid.UUID, error) {
 	identifier = strings.TrimSpace(identifier)

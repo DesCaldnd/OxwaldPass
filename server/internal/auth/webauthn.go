@@ -14,7 +14,7 @@ import (
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const defaultCeremonyTTL = 5 * time.Minute
@@ -361,11 +361,16 @@ func (s *MemoryWebAuthnStore) DeleteCredential(_ context.Context, userID, id uui
 
 // PGWebAuthnStore persists passkeys in PostgreSQL webauthn_credentials table.
 type PGWebAuthnStore struct {
-	pool *pgxpool.Pool
+	queries webAuthnQueries
 }
 
-func NewPGWebAuthnStore(pool *pgxpool.Pool) *PGWebAuthnStore {
-	return &PGWebAuthnStore{pool: pool}
+type webAuthnQueries interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}
+
+func NewPGWebAuthnStore(queries webAuthnQueries) *PGWebAuthnStore {
+	return &PGWebAuthnStore{queries: queries}
 }
 
 func (s *PGWebAuthnStore) ListCredentialsByUser(ctx context.Context, userID uuid.UUID) ([]WebAuthnCredentialRecord, error) {
@@ -375,7 +380,7 @@ FROM webauthn_credentials
 WHERE user_id = $1
 ORDER BY created_at DESC`
 
-	rows, err := s.pool.Query(ctx, query, userID)
+	rows, err := s.queries.Query(ctx, query, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -400,7 +405,7 @@ func (s *PGWebAuthnStore) SaveCredential(ctx context.Context, rec WebAuthnCreden
 	const query = `
 INSERT INTO webauthn_credentials (id, user_id, credential_id, public_key, sign_count, name, created_at, last_used_at, backup_eligible, backup_state)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`
-	_, err := s.pool.Exec(ctx, query,
+	_, err := s.queries.Exec(ctx, query,
 		rec.ID, rec.UserID, rec.CredentialID, rec.PublicKey,
 		int64(rec.SignCount), rec.Name, rec.CreatedAt, rec.LastUsedAt, rec.BackupEligible, rec.BackupState)
 	return err
@@ -412,7 +417,7 @@ UPDATE webauthn_credentials
 SET sign_count = $2,
     last_used_at = $3
 WHERE credential_id = $1 AND ($2 > sign_count OR ($2 = 0 AND sign_count = 0))`
-	tag, err := s.pool.Exec(ctx, query, credentialID, int64(signCount), lastUsedAt)
+	tag, err := s.queries.Exec(ctx, query, credentialID, int64(signCount), lastUsedAt)
 	if err != nil {
 		return err
 	}
@@ -424,7 +429,7 @@ WHERE credential_id = $1 AND ($2 > sign_count OR ($2 = 0 AND sign_count = 0))`
 
 func (s *PGWebAuthnStore) DeleteCredential(ctx context.Context, userID, id uuid.UUID) error {
 	const query = `DELETE FROM webauthn_credentials WHERE id = $1 AND user_id = $2`
-	tag, err := s.pool.Exec(ctx, query, id, userID)
+	tag, err := s.queries.Exec(ctx, query, id, userID)
 	if err != nil {
 		return err
 	}

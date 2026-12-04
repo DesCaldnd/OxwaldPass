@@ -91,6 +91,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /pass/api/v1/auth/totp/verify", h.handleAPITOTPVerify)
 	mux.HandleFunc("DELETE /pass/api/v1/auth/totp", h.handleAPITOTPDisable)
 	h.registerNativeQR(mux)
+	h.registerDeviceLogin(mux)
 	mux.HandleFunc("POST /pass/api/v1/auth/native-consent", h.handleNativeConsentBegin)
 	mux.HandleFunc("POST /pass/api/v1/auth/native-consent/{id}", h.handleNativeConsentComplete)
 	mux.HandleFunc("POST /pass/api/v1/auth/passkeys/login/start", h.handlePasskeyLoginBegin)

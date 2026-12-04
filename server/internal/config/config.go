@@ -26,6 +26,7 @@ const (
 	DefaultPulseAppMB          = 512
 	DefaultPulseUserMB         = 512
 	DefaultVaultUserMB         = 500
+	DefaultIBookAndroidSHA256  = "99167af34c5994925f657e7578d4be859fd19d31c14defcb516e99bc3b002f30"
 )
 
 // Config holds runtime configuration for the OxwaldPass server.
@@ -42,6 +43,7 @@ type Config struct {
 
 	SigningKeySeed        string
 	WebAuthnAndroidSHA256 string
+	WebAuthnIBookSHA256   string
 
 	SessionSlidingDays  int
 	AccessTokenTTLMin   int
@@ -75,6 +77,7 @@ func LoadFrom(lookup func(string) (string, bool)) (Config, error) {
 		PulseDefaultAppMB:    DefaultPulseAppMB,
 		PulseDefaultUserMB:   DefaultPulseUserMB,
 		VaultDefaultUserMB:   DefaultVaultUserMB,
+		WebAuthnIBookSHA256:  DefaultIBookAndroidSHA256,
 	}
 
 	if v, ok := lookup("LISTEN_ADDR"); ok {
@@ -106,6 +109,9 @@ func LoadFrom(lookup func(string) (string, bool)) (Config, error) {
 	}
 	if v, ok := lookup("WEBAUTHN_ANDROID_SHA256"); ok {
 		cfg.WebAuthnAndroidSHA256 = strings.TrimSpace(v)
+	}
+	if v, ok := lookup("WEBAUTHN_IBOOK_ANDROID_SHA256"); ok {
+		cfg.WebAuthnIBookSHA256 = strings.TrimSpace(v)
 	}
 
 	var err error
@@ -156,6 +162,15 @@ func (c Config) Validate() error {
 		digest, err := hex.DecodeString(strings.ReplaceAll(c.WebAuthnAndroidSHA256, ":", ""))
 		if err != nil || len(digest) != 32 {
 			errs = append(errs, errors.New("WEBAUTHN_ANDROID_SHA256 must encode a 32-byte certificate fingerprint"))
+		}
+	}
+	if c.WebAuthnIBookSHA256 != "" {
+		ibook := strings.ReplaceAll(c.WebAuthnIBookSHA256, ":", "")
+		digest, err := hex.DecodeString(ibook)
+		if err != nil || len(digest) != 32 {
+			errs = append(errs, errors.New("WEBAUTHN_IBOOK_ANDROID_SHA256 must encode a 32-byte certificate fingerprint"))
+		} else if strings.EqualFold(ibook, strings.ReplaceAll(c.WebAuthnAndroidSHA256, ":", "")) {
+			errs = append(errs, errors.New("the Android certificate fingerprints for OxwaldPass and OxwaldIBook must differ"))
 		}
 	}
 	if err := validateHTTPURL("PULSE_URL", c.PulseURL); err != nil {
