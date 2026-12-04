@@ -11,8 +11,9 @@ RUN go mod download
 
 COPY . .
 
+ARG OXWALDPASS_REVISION
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-    go build -trimpath -ldflags="-s -w" -o /out/oxwaldpass ./cmd/oxwaldpass
+    go build -trimpath -ldflags="-s -w -X main.releaseRevision=${OXWALDPASS_REVISION}" -o /out/oxwaldpass ./cmd/oxwaldpass
 
 FROM gcr.io/distroless/static-debian12:nonroot
 

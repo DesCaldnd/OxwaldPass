@@ -37,6 +37,7 @@ func TestParseCLIArgs(t *testing.T) {
 		{name: "migrate", args: []string{"migrate"}, wantCmd: "migrate"},
 		{name: "bootstrap-owner", args: []string{"bootstrap-owner", "--username", "admin"}, wantCmd: "bootstrap-owner"},
 		{name: "healthcheck", args: []string{"healthcheck"}, wantCmd: "healthcheck"},
+		{name: "reconcile release", args: []string{"reconcile-release"}, wantCmd: "reconcile-release"},
 		{name: "unknown", args: []string{"unknown-cmd"}, wantErr: true},
 	}
 

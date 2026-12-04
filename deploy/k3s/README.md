@@ -36,8 +36,8 @@ created or changed after initial deployment.
    | `oxwaldpass-ntfy` | `NTFY_AUTH_USERS` in the form `publisher:<bcrypt-hash>:user`. Generate the hash from the same publisher password with `ntfy user hash`. |
    | `oxwaldpass-bootstrap-owner` | `OWNER_USERNAME`, `OWNER_EMAIL`, `OWNER_DISPLAY_NAME` and `OWNER_PASSWORD`. Create this Secret just before bootstrapping. |
 
-3. Check and apply the manifests. Use a Kustomize image override for later
-   releases.
+3. Check and apply the manifests. For later releases, use a Kustomize image
+   override or enable automatic server updates.
 
    ```sh
    kubectl kustomize deploy/k3s
@@ -68,6 +68,69 @@ created or changed after initial deployment.
    curl --fail https://oxwald.ru/ntfy
    kubectl -n oxwaldpass top pod -l app.kubernetes.io/component=server
    ```
+
+## Automatic server updates
+
+The Release workflow publishes `server-image.json` with the stable release
+version, Git revision, and GHCR manifest digest. The opt-in CronJob checks the
+latest published stable release every five minutes. It updates the
+`oxwaldpass` Deployment to the published digest and checks rollout readiness
+and public OIDC discovery. The server applies database migrations during
+startup. The Release workflow remains in progress for up to 15 minutes after
+publishing while its **Verify production deployment** job waits for public
+OIDC discovery to report the released commit in `X-OxwaldPass-Revision`.
+
+The CronJob uses a projected service account token whose Role grants only
+`get` and `patch` on the named Deployment in the `oxwaldpass` namespace.
+It needs network access to the Kubernetes API and public GitHub and OxwaldPass
+endpoints. Runner pods and GitHub Actions need no cluster credentials.
+
+For the first setup, start the installation as soon as the GitHub release
+containing `reconcile-release` and `server-image.json` is public and the
+deployment verification job is waiting. Set `release_tag` to that release.
+The CronJob starts suspended. Pin its controller image and run one
+reconciliation before enabling the schedule.
+
+```bash
+(
+  set -euo pipefail
+  release_tag=v0.1.4
+  controller_digest=$(
+    gh release download "$release_tag" --repo DesCaldnd/OxwaldPass \
+      --pattern server-image.json --output - |
+      jq -er --arg version "${release_tag#v}" '
+        select(.version == $version)
+        | .digest | strings | select(test("^sha256:[0-9a-f]{64}$"))'
+  )
+
+  kubectl apply -f deploy/k3s/release-autodeploy.yaml
+  kubectl -n oxwaldpass set image cronjob/oxwaldpass-release-deployer \
+    "reconcile-release=ghcr.io/descaldnd/oxwaldpass@$controller_digest"
+
+  check_job="oxwaldpass-release-test-$(date +%s)"
+  kubectl -n oxwaldpass create job --from=cronjob/oxwaldpass-release-deployer "$check_job"
+  kubectl -n oxwaldpass wait --for=condition=complete "job/$check_job" --timeout=360s
+  kubectl -n oxwaldpass logs "job/$check_job"
+
+  kubectl -n oxwaldpass patch cronjob oxwaldpass-release-deployer \
+    --type=merge -p '{"spec":{"suspend":false}}'
+)
+```
+
+The controller image remains pinned as the application image advances. To
+update the controller, set the CronJob image to a newer controller digest.
+When applying the base manifests again, use an image override with the current
+application digest to preserve the deployed version. If verification times
+out during first setup, finish enabling the CronJob and rerun only **Verify
+production deployment** in the original Release run.
+
+To pause updates before a manual rollback, suspend the CronJob and wait for any
+running reconciliation to finish.
+
+```sh
+kubectl -n oxwaldpass patch cronjob oxwaldpass-release-deployer \
+  --type=merge -p '{"spec":{"suspend":true}}'
+```
 
 ## ntfy topics
 
@@ -116,11 +179,11 @@ checks to GitHub-hosted runners.
 
 The Android release job reads the GitHub Actions Secrets
 `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`
-and `ANDROID_KEY_PASSWORD`. The binary files for any published stable version
-are `OxwaldPass-android.apk`, `OxwaldPass-windows-x64.exe` and `SHA256SUMS`.
-The image under the matching unprefixed version is pushed to GHCR before the
-GitHub release goes live. Once provisioned, the GHCR package can be set to
-public visibility so k3s can pull it without credentials.
+and `ANDROID_KEY_PASSWORD`. Each stable release publishes the Android APK,
+Windows installer, macOS DMG, and `server-image.json` with a `SHA256SUMS`
+file covering all four assets. The server image is pushed to GHCR before the
+GitHub release goes live. Configure the GHCR package as public so k3s can pull
+it without credentials.
 
 [GitHub ARC deployment instructions](https://docs.github.com/en/actions/how-tos/manage-runners/use-actions-runner-controller/deploy-runner-scale-sets)
 

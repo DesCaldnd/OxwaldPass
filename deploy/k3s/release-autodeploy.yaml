@@ -1,0 +1,79 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: oxwaldpass-release-deployer
+  namespace: oxwaldpass
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: oxwaldpass-release-deployer
+  namespace: oxwaldpass
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames: [oxwaldpass]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: oxwaldpass-release-deployer
+  namespace: oxwaldpass
+subjects:
+  - kind: ServiceAccount
+    name: oxwaldpass-release-deployer
+    namespace: oxwaldpass
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: oxwaldpass-release-deployer
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: oxwaldpass-release-deployer
+  namespace: oxwaldpass
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 120
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  suspend: true
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: 330
+      backoffLimit: 0
+      template:
+        spec:
+          serviceAccountName: oxwaldpass-release-deployer
+          automountServiceAccountToken: true
+          restartPolicy: Never
+          nodeSelector:
+            kubernetes.io/arch: amd64
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: reconcile-release
+              # Set the published controller's digest before enabling the schedule.
+              image: ghcr.io/descaldnd/oxwaldpass:reconciler-pin-required
+              imagePullPolicy: IfNotPresent
+              args: [reconcile-release]
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 16Mi
+                limits:
+                  cpu: 200m
+                  memory: 64Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: [ALL]

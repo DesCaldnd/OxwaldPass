@@ -126,6 +126,9 @@ func TestDiscoveryAndJWKS(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("discovery status=%d body=%s", rec.Code, rec.Body.String())
 	}
+	if rec.Header().Get(ReleaseRevisionHeader) != "" {
+		t.Fatal("discovery exposes a revision without release build metadata")
+	}
 
 	var doc discoveryDocument
 	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
@@ -138,11 +141,21 @@ func TestDiscoveryAndJWKS(t *testing.T) {
 		t.Fatalf("unexpected discovery doc: %+v", doc)
 	}
 
+	p.cfg.ReleaseRevision = "0123456789abcdef0123456789abcdef01234567"
+	releaseDiscovery := httptest.NewRecorder()
+	h.ServeHTTP(releaseDiscovery, req)
+	if releaseDiscovery.Code != http.StatusOK || releaseDiscovery.Header().Get(ReleaseRevisionHeader) != p.cfg.ReleaseRevision {
+		t.Fatal("discovery did not serve its build revision")
+	}
+
 	req2 := httptest.NewRequest(http.MethodGet, "/pass/.well-known/jwks.json", nil)
 	rec2 := httptest.NewRecorder()
 	h.ServeHTTP(rec2, req2)
 	if rec2.Code != http.StatusOK {
 		t.Fatalf("jwks status=%d", rec2.Code)
+	}
+	if rec2.Header().Get(ReleaseRevisionHeader) != "" {
+		t.Fatal("JWKS should not expose a build revision")
 	}
 	var jwks auth.JWKSDocument
 	if err := json.Unmarshal(rec2.Body.Bytes(), &jwks); err != nil || len(jwks.Keys) != 1 {

@@ -49,6 +49,9 @@ var anonymousGRPCMethods = map[string]bool{
 	idv1.AuthService_PollQrLogin_FullMethodName:  true,
 }
 
+// Set by the release build.
+var releaseRevision string
+
 type callerChecker func(ctx context.Context, userID, sessionID uuid.UUID, appID string) (bool, error)
 
 func main() {
@@ -73,6 +76,8 @@ func main() {
 		err = runBootstrapOwner(ctx, rest)
 	case "healthcheck":
 		err = runHealthcheck(ctx, rest)
+	case "reconcile-release":
+		err = runReconcileRelease(ctx, rest)
 	}
 
 	if err != nil {
@@ -87,14 +92,17 @@ func parseCLIArgs(args []string) (string, []string, error) {
 	}
 	cmd := strings.ToLower(strings.TrimSpace(args[0]))
 	switch cmd {
-	case "serve", "migrate", "bootstrap-owner", "healthcheck":
+	case "serve", "migrate", "bootstrap-owner", "healthcheck", "reconcile-release":
 		return cmd, args[1:], nil
 	default:
-		return "", nil, fmt.Errorf("unknown subcommand %q (expected: serve, migrate, bootstrap-owner, healthcheck)", args[0])
+		return "", nil, fmt.Errorf("unknown subcommand %q (expected: serve, migrate, bootstrap-owner, healthcheck, reconcile-release)", args[0])
 	}
 }
 
 func runServe(ctx context.Context) error {
+	if releaseRevision != "" && !revisionPattern.MatchString(releaseRevision) {
+		return errors.New("invalid server build revision")
+	}
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
@@ -130,6 +138,7 @@ func runServe(ctx context.Context) error {
 	oidcStore := oidc.NewPGStore(pool)
 	oidcProvider := oidc.NewProvider(oidc.Config{
 		IssuerURL:            cfg.IssuerURL,
+		ReleaseRevision:      releaseRevision,
 		AccessTokenTTL:       cfg.AccessTokenTTL(),
 		SessionSlidingWindow: cfg.SessionSlidingDuration(),
 	}, oidcStore, keyMgr, jwtMgr, revocations)
