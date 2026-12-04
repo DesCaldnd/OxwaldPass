@@ -2,8 +2,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:oxwald_design/oxwald_design.dart';
 import 'package:oxwald_pass/core/updates/release_updater.dart';
+import 'package:oxwald_pass/shell/update_center.dart';
 
 const _apk = 'OxwaldPass-2.0.0.apk';
 const _exe = 'OxwaldPass-2.0.0-Windows-x64.exe';
@@ -296,6 +300,96 @@ void main() {
     await updater.downloadAndInstall(update);
     expect(fixture.launched, hasLength(1));
   });
+
+  testWidgets(
+    'continues installation without redownloading after Android permission',
+    (tester) async {
+      final controller = UpdateController(
+        fixture.updater(),
+        () async => '1.0.0',
+      );
+      addTearDown(controller.dispose);
+      await tester.runAsync(() async {
+        await controller.check();
+        fixture.installerFailure = PlatformException(
+          code: 'install_permission_required',
+        );
+        await controller.install();
+      });
+      expect(controller.awaitingInstallPermission, isTrue);
+      expect(controller.installerOpened, isFalse);
+      expect(fixture.staging, hasLength(1));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: OxwaldTheme.light(),
+          home: Scaffold(body: UpdateCenter(controller: controller)),
+        ),
+      );
+      expect(find.text('Продолжить установку'), findsOneWidget);
+
+      fixture.installerFailure = null;
+      await tester.runAsync(() async {
+        await controller.check();
+        expect(controller.awaitingInstallPermission, isTrue);
+        await controller.install();
+      });
+      await tester.pump();
+      expect(controller.installerOpened, isTrue);
+      expect(controller.awaitingInstallPermission, isFalse);
+      expect(find.text('Открыть установщик снова'), findsOneWidget);
+      expect(fixture.launched.single.uri.pathSegments.last, _apk);
+      expect(
+        fixture.requests.where((url) => url.pathSegments.last == _apk),
+        hasLength(1),
+      );
+    },
+  );
+
+  test('reuses the verified APK after the updater is recreated', () async {
+    final first = fixture.updater();
+    final update = (await first.checkForUpdate('1.0.0'))!;
+    final permission = PlatformException(code: 'install_permission_required');
+    fixture.installerFailure = permission;
+    await expectLater(
+      first.downloadAndInstall(update),
+      throwsA(same(permission)),
+    );
+    first.close();
+
+    final replacement = fixture.updater();
+    fixture.installerFailure = null;
+    final refreshed = (await replacement.checkForUpdate('1.0.0'))!;
+    await replacement.downloadAndInstall(refreshed);
+    expect(fixture.launched, hasLength(1));
+    expect(
+      fixture.requests.where((url) => url.pathSegments.last == _apk),
+      hasLength(1),
+    );
+  });
+
+  test(
+    'redownloads a cached APK with invalid contents before installation',
+    () async {
+      final updater = fixture.updater();
+      final update = (await updater.checkForUpdate('1.0.0'))!;
+      final permission = PlatformException(code: 'install_permission_required');
+      fixture.installerFailure = permission;
+      await expectLater(
+        updater.downloadAndInstall(update),
+        throwsA(same(permission)),
+      );
+      final cached = File.fromUri(fixture.staging.single.uri.resolve(_apk));
+      await cached.writeAsBytes([10, 20, 30, 41]);
+
+      fixture.installerFailure = null;
+      await updater.downloadAndInstall(update);
+      expect(fixture.launched, hasLength(1));
+      expect(
+        fixture.requests.where((url) => url.pathSegments.last == _apk),
+        hasLength(2),
+      );
+    },
+  );
 
   test(
     'prevents a duplicate installation while a download is in progress',

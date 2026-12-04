@@ -166,7 +166,9 @@ class ReleaseUpdater {
 
     _installing = true;
     Directory? staging;
+    File? cachedInstaller;
     var handedOff = false;
+    var awaitingPermission = false;
     try {
       final manifest = await _readText(await _request(update._checksums.url));
       final expectedHash = _findChecksum(manifest, update.assetName);
@@ -175,45 +177,61 @@ class ReleaseUpdater {
         temporaryDirectory.uri.resolve('updates/'),
       );
       await storage.create(recursive: true);
-      staging = await storage.createTemp('release-');
-      final file = File.fromUri(staging.uri.resolve(update.assetName));
-
-      final response = await _request(update._installer.url);
-      await _requireOk(response);
-      final writer = await file.open(mode: FileMode.writeOnly);
-      try {
-        var written = 0;
-        onProgress?.call(0);
-        await for (final chunk in response.body) {
-          written += chunk.length;
-          if (written > update.downloadBytes) {
-            throw const UpdateException(
-              'Размер файла отличается от указанного в релизе.',
-            );
+      final pending = _platform == UpdatePlatform.android
+          ? File.fromUri(
+              storage.uri.resolve(
+                'verified-$expectedHash-${update.assetName}/${update.assetName}',
+              ),
+            )
+          : null;
+      if (pending != null && await pending.exists()) {
+        if (await pending.length() == update.downloadBytes) {
+          onProgress?.call(1);
+          if (await _hasChecksum(pending, expectedHash)) {
+            cachedInstaller = pending;
           }
-          await writer.writeFrom(chunk);
-          onProgress?.call(written / update.downloadBytes);
         }
-        if (written != update.downloadBytes) {
-          throw const UpdateException('Файл обновления загружен не полностью.');
+        if (cachedInstaller == null) {
+          await pending.delete();
+          await pending.parent.delete();
         }
-        await writer.flush();
-      } finally {
-        await writer.close();
       }
 
-      final digest = await sha256.bind(file.openRead()).first;
-      if (digest.toString() != expectedHash) {
-        throw const UpdateException('Не совпадает контрольная сумма SHA-256.');
+      var file = cachedInstaller;
+      if (file == null) {
+        staging = await storage.createTemp('release-');
+        file = File.fromUri(staging.uri.resolve(update.assetName));
+        await _download(update, file, onProgress);
+        if (!await _hasChecksum(file, expectedHash)) {
+          throw const UpdateException(
+            'Не совпадает контрольная сумма SHA-256.',
+          );
+        }
+        if (pending != null) {
+          // Keep the verified APK if Android switches to Settings and suspends the app.
+          await pending.parent.create();
+          file = cachedInstaller = await file.rename(pending.path);
+        }
       }
 
       // The installer still needs this file after the platform launch returns.
-      await _launchInstaller(file);
-      handedOff = true;
+      try {
+        await _launchInstaller(file);
+        handedOff = true;
+      } on PlatformException catch (error) {
+        awaitingPermission =
+            cachedInstaller != null &&
+            error.code == 'install_permission_required';
+        rethrow;
+      }
     } finally {
       try {
-        if (!handedOff && staging != null) {
+        if (staging != null && (!handedOff || cachedInstaller != null)) {
           await staging.delete(recursive: true);
+        }
+        if (!handedOff && !awaitingPermission && cachedInstaller != null) {
+          await cachedInstaller.delete();
+          await cachedInstaller.parent.delete();
         }
       } on FileSystemException {
         // A cleanup error must not replace the verification or launch error.
@@ -222,6 +240,39 @@ class ReleaseUpdater {
       }
     }
   }
+
+  Future<void> _download(
+    AvailableUpdate update,
+    File file,
+    UpdateProgress? onProgress,
+  ) async {
+    final response = await _request(update._installer.url);
+    await _requireOk(response);
+    final writer = await file.open(mode: FileMode.writeOnly);
+    try {
+      var written = 0;
+      onProgress?.call(0);
+      await for (final chunk in response.body) {
+        written += chunk.length;
+        if (written > update.downloadBytes) {
+          throw const UpdateException(
+            'Размер файла отличается от указанного в релизе.',
+          );
+        }
+        await writer.writeFrom(chunk);
+        onProgress?.call(written / update.downloadBytes);
+      }
+      if (written != update.downloadBytes) {
+        throw const UpdateException('Файл обновления загружен не полностью.');
+      }
+      await writer.flush();
+    } finally {
+      await writer.close();
+    }
+  }
+
+  static Future<bool> _hasChecksum(File file, String expectedHash) async =>
+      (await sha256.bind(file.openRead()).first).toString() == expectedHash;
 
   static Version _parseVersion(String value) {
     final tag = value.startsWith('v') ? value.substring(1) : value;

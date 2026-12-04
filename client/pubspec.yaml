@@ -1,7 +1,7 @@
 name: oxwald_pass
 description: Native OxwaldPass hub and OxwaldPulse client.
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.1.2+3
 
 environment:
   sdk: ^3.11.0
