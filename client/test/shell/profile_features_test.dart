@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oxwald_design/oxwald_design.dart';
 import 'package:oxwald_pass/core/pass_api.dart';
@@ -9,6 +8,20 @@ import 'package:oxwald_pass/features/profile/totp_panel.dart';
 import 'package:oxwald_pass/features/profile/vault_panel.dart';
 import 'package:oxwald_proto/oxwald_proto.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
+
+class _BrowserFixture extends UrlLauncherPlatform {
+  final calls = <({String url, PreferredLaunchMode mode})>[];
+
+  @override
+  Null get linkDelegate => null;
+
+  @override
+  Future<bool> launchUrl(String url, LaunchOptions options) async {
+    calls.add((url: url, mode: options.mode));
+    return false;
+  }
+}
 
 class _AdminFixture implements AdminData {
   RegistrationMode registrationMode = RegistrationMode.invite;
@@ -125,28 +138,21 @@ void main() {
         issuer: Uri.parse('https://account.example.test/pass'),
       );
       addTearDown(api.close);
-      const channel = MethodChannel('plugins.flutter.io/url_launcher');
-      final messenger = tester.binding.defaultBinaryMessenger;
-      final calls = <MethodCall>[];
-      messenger.setMockMethodCallHandler(channel, (call) async {
-        calls.add(call);
-        return false;
-      });
-      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final previousLauncher = UrlLauncherPlatform.instance;
+      final browser = _BrowserFixture();
+      UrlLauncherPlatform.instance = browser;
+      addTearDown(() => UrlLauncherPlatform.instance = previousLauncher);
       await _open(tester, TotpPanel(api: api, enabled: false));
 
       await tester.tap(find.text('Добавить ключ доступа'));
       await tester.pumpAndSettle();
 
-      final call = calls.single;
-      expect(call.method, 'launch');
-      expect(
-        call.arguments,
-        containsPair('url', 'https://account.example.test/pass/security'),
-      );
-      expect(call.arguments, containsPair('useWebView', false));
-      expect(call.arguments, containsPair('useSafariVC', false));
-      expect(call.arguments, containsPair('headers', isEmpty));
+      expect(browser.calls, [
+        (
+          url: 'https://account.example.test/pass/security',
+          mode: PreferredLaunchMode.externalApplication,
+        ),
+      ]);
       expect(
         find.text('Не удалось открыть страницу безопасности в браузере.'),
         findsOneWidget,
