@@ -1,12 +1,16 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -40,9 +44,7 @@ func (a *webAdapter) StartDevicePasskey(ctx context.Context, req web.DevicePassk
 	}
 	defer tx.Rollback(ctx)
 
-	// Keep the options independent of whether the optional identifier exists.
-	// The discoverable credential's owner must match it at finish time.
-	assertion, data, err := a.ibookPasskeys.BeginDiscoverableLogin(webauthn.WithUserVerification(protocol.VerificationRequired))
+	assertion, data, err := a.beginDevicePasskeyAssertion(ctx, tx, identifier)
 	if err != nil {
 		return nil, err
 	}
@@ -82,6 +84,75 @@ SET session_hash = EXCLUDED.session_hash, session_data = EXCLUDED.session_data,
 		return nil, err
 	}
 	return &web.PasskeyCeremony{SessionID: sessionID, PublicKey: assertion.Response}, nil
+}
+
+func (a *webAdapter) beginDevicePasskeyAssertion(ctx context.Context, tx pgx.Tx, identifier string) (*protocol.CredentialAssertion, *webauthn.SessionData, error) {
+	verifyUser := webauthn.WithUserVerification(protocol.VerificationRequired)
+	if identifier == "" {
+		return a.ibookPasskeys.BeginDiscoverableLogin(verifyUser)
+	}
+	user, err := readDevicePasskeyUser(ctx, tx, nil, identifier)
+	if err != nil && !errors.Is(err, web.ErrUnauthorized) {
+		return nil, nil, err
+	}
+	if user != nil && len(user.Credentials) != 0 {
+		assertion, data, err := a.ibookPasskeys.BeginLogin(user, verifyUser)
+		if err != nil {
+			return nil, nil, err
+		}
+		// Add decoys only to the client request. SessionData keeps the actual
+		// owner and allowed credential IDs used by ValidateLogin.
+		assertion.Response.AllowedCredentials = a.maskDevicePasskeyDescriptors(identifier, assertion.Response.AllowedCredentials)
+		return assertion, data, nil
+	}
+	assertion, data, err := a.ibookPasskeys.BeginDiscoverableLogin(verifyUser)
+	if err != nil {
+		return nil, nil, err
+	}
+	data.UserID = a.devicePasskeyDecoy(identifier, -1, len(uuid.Nil))
+	assertion.Response.AllowedCredentials = a.maskDevicePasskeyDescriptors(identifier, nil)
+	return assertion, data, nil
+}
+
+func (a *webAdapter) maskDevicePasskeyDescriptors(identifier string, actual []protocol.CredentialDescriptor) []protocol.CredentialDescriptor {
+	// Mix common opaque credential ID lengths without exposing authenticator metadata.
+	lengths := [...]int{16, 20, 24, 32, 32, 48, 64, 64}
+	masked := make([]protocol.CredentialDescriptor, len(lengths))
+	var extra []protocol.CredentialDescriptor
+	for _, credential := range actual {
+		descriptor := protocol.CredentialDescriptor{Type: protocol.PublicKeyCredentialType, CredentialID: credential.CredentialID}
+		index := -1
+		for i, size := range lengths {
+			if size == len(descriptor.CredentialID) && masked[i].CredentialID == nil {
+				index = i
+				break
+			}
+		}
+		if index == -1 {
+			extra = append(extra, descriptor)
+		} else {
+			masked[index] = descriptor
+		}
+	}
+	for i, size := range lengths {
+		if masked[i].CredentialID != nil {
+			continue
+		}
+		if len(extra) > 0 {
+			masked[i], extra = extra[0], extra[1:]
+			continue
+		}
+		masked[i] = protocol.CredentialDescriptor{Type: protocol.PublicKeyCredentialType, CredentialID: a.devicePasskeyDecoy(identifier, i, size)}
+	}
+	masked = append(masked, extra...)
+	slices.SortFunc(masked, func(a, b protocol.CredentialDescriptor) int { return bytes.Compare(a.CredentialID, b.CredentialID) })
+	return masked
+}
+
+func (a *webAdapter) devicePasskeyDecoy(identifier string, slot, size int) []byte {
+	mac := hmac.New(sha512.New, a.ibookPasskeyDecoyKey[:])
+	_, _ = mac.Write([]byte("oxwald.ibook/webauthn-decoy/" + strconv.Itoa(slot) + "/" + strings.ToLower(identifier)))
+	return mac.Sum(nil)[:size]
 }
 
 func (a *webAdapter) FinishDevicePasskey(ctx context.Context, req web.DevicePasskeyFinish, ip string) error {
@@ -138,43 +209,83 @@ func (a *webAdapter) validateDevicePasskey(ctx context.Context, tx pgx.Tx, data 
 	if err != nil || assertion.Response.CollectedClientData.Origin != data.Origin || assertion.Response.CollectedClientData.CrossOrigin {
 		return uuid.Nil, web.ErrUnauthorized
 	}
-	store := auth.NewPGWebAuthnStore(tx)
-	var storageErr error
-	lookup := func(_ []byte, userHandle []byte) (webauthn.User, error) {
-		id, err := uuid.FromBytes(userHandle)
-		if err != nil {
-			return nil, web.ErrUnauthorized
-		}
-		user := auth.WebAuthnUser{ID: id}
-		err = tx.QueryRow(ctx, `
-SELECT username::text, display_name FROM users
-WHERE id = $1 AND disabled_at IS NULL
-  AND ($2::text = '' OR username = $2::text::citext OR email = $2::text::citext)
-FOR SHARE`, id, identifier).Scan(&user.Username, &user.DisplayName)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, web.ErrUnauthorized
-		}
-		if err != nil {
-			storageErr = err
-			return nil, err
-		}
-		user.Credentials, storageErr = store.ListCredentialsByUser(ctx, id)
-		return &user, storageErr
+	user, verified, err := a.validateDevicePasskeyAssertion(ctx, tx, data, identifier, assertion)
+	if err != nil {
+		return uuid.Nil, err
 	}
-	user, verified, err := a.ibookPasskeys.ValidatePasskeyLogin(lookup, data, assertion)
-	if storageErr != nil {
-		return uuid.Nil, storageErr
-	}
-	if err != nil || verified.Authenticator.CloneWarning {
+	if verified.Authenticator.CloneWarning {
 		return uuid.Nil, web.ErrUnauthorized
 	}
-	if err := store.UpdateCredentialSignCount(ctx, verified.ID, verified.Authenticator.SignCount, time.Now().UTC()); err != nil {
+	if err := auth.NewPGWebAuthnStore(tx).UpdateCredentialSignCount(ctx, verified.ID, verified.Authenticator.SignCount, time.Now().UTC()); err != nil {
 		if errors.Is(err, auth.ErrWebAuthnCredentialMissing) {
 			return uuid.Nil, web.ErrUnauthorized
 		}
 		return uuid.Nil, err
 	}
 	return uuid.FromBytes(user.WebAuthnID())
+}
+
+func (a *webAdapter) validateDevicePasskeyAssertion(ctx context.Context, tx pgx.Tx, data webauthn.SessionData, identifier string, assertion *protocol.ParsedCredentialAssertionData) (webauthn.User, *webauthn.Credential, error) {
+	if len(data.UserID) != 0 {
+		owner, err := uuid.FromBytes(data.UserID)
+		if err != nil || owner == uuid.Nil || identifier == "" || len(data.AllowedCredentialIDs) == 0 {
+			return nil, nil, web.ErrUnauthorized
+		}
+		user, err := readDevicePasskeyUser(ctx, tx, &owner, identifier)
+		if err != nil {
+			return nil, nil, err
+		}
+		verified, err := a.ibookPasskeys.ValidateLogin(user, data, assertion)
+		if err != nil {
+			return nil, nil, web.ErrUnauthorized
+		}
+		return user, verified, nil
+	}
+	// Only discoverable login (including a pre-upgrade in-flight ceremony) needs a handle.
+	var storageErr error
+	lookup := func(_ []byte, userHandle []byte) (webauthn.User, error) {
+		id, err := uuid.FromBytes(userHandle)
+		if err != nil {
+			return nil, web.ErrUnauthorized
+		}
+		user, err := readDevicePasskeyUser(ctx, tx, &id, identifier)
+		if err != nil && !errors.Is(err, web.ErrUnauthorized) {
+			storageErr = err
+		}
+		return user, err
+	}
+	user, verified, err := a.ibookPasskeys.ValidatePasskeyLogin(lookup, data, assertion)
+	if storageErr != nil {
+		return nil, nil, storageErr
+	}
+	if err != nil {
+		return nil, nil, web.ErrUnauthorized
+	}
+	return user, verified, nil
+}
+
+func readDevicePasskeyUser(ctx context.Context, tx pgx.Tx, owner *uuid.UUID, identifier string) (*auth.WebAuthnUser, error) {
+	rows, err := tx.Query(ctx, `
+SELECT id, username::text, display_name FROM users
+WHERE disabled_at IS NULL AND ($1::uuid IS NULL OR id = $1)
+  AND ($2::text = '' OR username = $2::text::citext OR email = $2::text::citext)
+LIMIT 2 FOR SHARE`, owner, identifier)
+	if err != nil {
+		return nil, err
+	}
+	user, err := pgx.CollectExactlyOneRow(rows, func(row pgx.CollectableRow) (*auth.WebAuthnUser, error) {
+		var user auth.WebAuthnUser
+		err := row.Scan(&user.ID, &user.Username, &user.DisplayName)
+		return &user, err
+	})
+	if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, pgx.ErrTooManyRows) {
+		return nil, web.ErrUnauthorized
+	}
+	if err != nil {
+		return nil, err
+	}
+	user.Credentials, err = auth.NewPGWebAuthnStore(tx).ListCredentialsByUser(ctx, user.ID)
+	return user, err
 }
 
 func consumeFailedDevicePasskey(ctx context.Context, tx pgx.Tx, failure error) error {

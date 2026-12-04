@@ -45,22 +45,23 @@ type pendingConsent struct {
 
 // webAdapter bridges internal/web interfaces and auth.PassportLookup to the concrete server services.
 type webAdapter struct {
-	pool               *pgxpool.Pool
-	cfg                config.Config
-	jwtMgr             *auth.JWTManager
-	revocations        *auth.RevocationHub
-	oidcStore          oidc.Store
-	oidcProvider       *oidc.Provider
-	regSvc             *registration.Service
-	registrationNotify *ecosystem.NotifyService
-	appsStore          apps.Store
-	pulseStore         pulse.Store
-	pulsePruner        *pulse.Pruner
-	passkeys           *auth.WebAuthnManager
-	androidFingerprint string
-	ibookPasskeys      *webauthn.WebAuthn
-	ibookFingerprint   string
-	ibookPasskeyOrigin string
+	pool                 *pgxpool.Pool
+	cfg                  config.Config
+	jwtMgr               *auth.JWTManager
+	revocations          *auth.RevocationHub
+	oidcStore            oidc.Store
+	oidcProvider         *oidc.Provider
+	regSvc               *registration.Service
+	registrationNotify   *ecosystem.NotifyService
+	appsStore            apps.Store
+	pulseStore           pulse.Store
+	pulsePruner          *pulse.Pruner
+	passkeys             *auth.WebAuthnManager
+	androidFingerprint   string
+	ibookPasskeys        *webauthn.WebAuthn
+	ibookFingerprint     string
+	ibookPasskeyOrigin   string
+	ibookPasskeyDecoyKey [32]byte
 
 	consentMu sync.Mutex
 	consents  map[string]pendingConsent
