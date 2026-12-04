@@ -130,6 +130,8 @@ class _DeviceKeyStorage implements auth.SecureStorage {
 
   static const _storage = FlutterSecureStorage(
     aOptions: AndroidOptions(encryptedSharedPreferences: true),
+    // macOS builds without an Apple team use the login Keychain.
+    mOptions: MacOsOptions(useDataProtectionKeyChain: false),
   );
 
   @override

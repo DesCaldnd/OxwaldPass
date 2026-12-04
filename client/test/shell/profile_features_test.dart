@@ -4,9 +4,24 @@ import 'package:oxwald_design/oxwald_design.dart';
 import 'package:oxwald_pass/core/pass_api.dart';
 import 'package:oxwald_pass/features/devices/devices_screen.dart';
 import 'package:oxwald_pass/features/profile/admin_screen.dart';
+import 'package:oxwald_pass/features/profile/totp_panel.dart';
 import 'package:oxwald_pass/features/profile/vault_panel.dart';
 import 'package:oxwald_proto/oxwald_proto.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
+
+class _BrowserFixture extends UrlLauncherPlatform {
+  final calls = <({String url, PreferredLaunchMode mode})>[];
+
+  @override
+  Null get linkDelegate => null;
+
+  @override
+  Future<bool> launchUrl(String url, LaunchOptions options) async {
+    calls.add((url: url, mode: options.mode));
+    return false;
+  }
+}
 
 class _AdminFixture implements AdminData {
   RegistrationMode registrationMode = RegistrationMode.invite;
@@ -116,6 +131,36 @@ Future<void> _open(WidgetTester tester, Widget child) async {
 }
 
 void main() {
+  testWidgets(
+    'macOS passkey enrollment opens the issuer security page in a browser',
+    (tester) async {
+      final api = PassApi(
+        issuer: Uri.parse('https://account.example.test/pass'),
+      );
+      addTearDown(api.close);
+      final previousLauncher = UrlLauncherPlatform.instance;
+      final browser = _BrowserFixture();
+      UrlLauncherPlatform.instance = browser;
+      addTearDown(() => UrlLauncherPlatform.instance = previousLauncher);
+      await _open(tester, TotpPanel(api: api, enabled: false));
+
+      await tester.tap(find.text('Добавить ключ доступа'));
+      await tester.pumpAndSettle();
+
+      expect(browser.calls, [
+        (
+          url: 'https://account.example.test/pass/security',
+          mode: PreferredLaunchMode.externalApplication,
+        ),
+      ]);
+      expect(
+        find.text('Не удалось открыть страницу безопасности в браузере.'),
+        findsOneWidget,
+      );
+    },
+    variant: TargetPlatformVariant({TargetPlatform.macOS}),
+  );
+
   testWidgets('owner changes mode and approves a registration request', (
     tester,
   ) async {

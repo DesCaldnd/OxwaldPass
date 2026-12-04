@@ -1,6 +1,6 @@
 # OxwaldPass
 
-Flutter-клиент для Android, Windows и Linux. По умолчанию использует
+Flutter-клиент для Android, Windows, Linux и macOS. По умолчанию использует
 `https://oxwald.ru/pass`. Для локальной разработки укажите адрес сервера через
 `--dart-define=OXWALD_ISSUER=http://127.0.0.1:8080/pass`.
 
@@ -14,6 +14,9 @@ flutter test
 `KEY_ALIAS` и `KEY_PASSWORD` в окружении. Если все четыре переменные
 отсутствуют, сборка выпускает APK без release-подписи. Windows-установщик
 собирается из `windows/installer/oxwaldpass.iss` после `flutter build windows`.
+Для сборки на macOS установите Xcode и CocoaPods, затем выполните
+`flutter build macos --release`. Приложение появится в
+`build/macos/Build/Products/Release/OxwaldPass.app` и требует macOS 13.5 или новее.
 
 ## Интеграция входа
 
