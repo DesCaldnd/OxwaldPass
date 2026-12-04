@@ -8,6 +8,7 @@ import (
 	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -35,6 +36,28 @@ func (f *fakeNativeQR) PollNativeQR(context.Context, NativeQRPoll, string, strin
 		State:  "approved",
 		Tokens: &TokenPair{AccessToken: "fixture-access", RefreshToken: "fixture-refresh", ExpiresIn: 900},
 	}, nil
+}
+
+func TestNativeQRLoginScript(t *testing.T) {
+	h, _ := newTestHandler(t)
+	const scriptPath = "/pass/assets/native-qr.js"
+	const authorize = "/pass/authorize?client_id=fixture"
+	for _, page := range []struct{ path, next string }{
+		{"/pass/login", "/pulse"},
+		{"/pass/login?next=" + url.QueryEscape(authorize), authorize},
+	} {
+		res := doJSON(h, http.MethodGet, page.path, "", nil)
+		if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `src="`+scriptPath+`"`) ||
+			!strings.Contains(res.Body.String(), `name="next" value="`+page.next+`"`) {
+			t.Fatalf("login page %s (status %d) did not include the QR script and expected next destination", page.path, res.Code)
+		}
+	}
+
+	script := doJSON(h, http.MethodGet, scriptPath, "", nil)
+	if script.Code != http.StatusOK || !strings.HasPrefix(script.Header().Get("Content-Type"), "application/javascript") ||
+		!strings.Contains(script.Body.String(), "request('start'") {
+		t.Fatalf("login QR script is unavailable: %d %q", script.Code, script.Header().Get("Content-Type"))
+	}
 }
 
 func TestNativeQRRoutes(t *testing.T) {

@@ -11,6 +11,7 @@ import 'package:oxwald_pass/shell/update_center.dart';
 
 const _apk = 'OxwaldPass-2.0.0.apk';
 const _exe = 'OxwaldPass-2.0.0-Windows-x64.exe';
+const _dmg = 'OxwaldPass-macos.dmg';
 const _binary = [10, 20, 30, 40];
 const _repo = 'DesCaldnd/OxwaldPass';
 final _hash = sha256.convert(_binary).toString();
@@ -32,6 +33,7 @@ class _ReleaseFixture {
   List<Map<String, Object>> assets = [
     _asset(_apk),
     _asset(_exe),
+    _asset(_dmg),
     _asset('SHA256SUMS'),
   ];
   String tag = 'v2.0.0';
@@ -68,11 +70,13 @@ class _ReleaseFixture {
                 HttpStatus.ok,
                 _text(
                   manifest ??
-                      '${_hash.toUpperCase()} *$_apk\r\n$_hash  $_exe\r\n',
+                      '${_hash.toUpperCase()} *$_apk\r\n$_hash  $_exe\r\n'
+                      '$_hash  $_dmg\r\n',
                 ),
               );
             case _apk:
             case _exe:
+            case _dmg:
               return UpdateResponse(HttpStatus.ok, Stream.fromIterable(chunks));
             default:
               throw StateError('Unexpected URL ${url.path}');
@@ -178,6 +182,7 @@ void main() {
   for (final (platform, name) in [
     (UpdatePlatform.android, _apk),
     (UpdatePlatform.windows, _exe),
+    (UpdatePlatform.macos, _dmg),
   ]) {
     test(
       'verifies and launches the ${platform.name} asset with byte progress',
@@ -299,6 +304,56 @@ void main() {
     fixture.installerFailure = null;
     await updater.downloadAndInstall(update);
     expect(fixture.launched, hasLength(1));
+  });
+
+  testWidgets(
+    'macOS explains manual installation and reopens the verified disk image',
+    (tester) async {
+      final controller = UpdateController(
+        fixture.updater(UpdatePlatform.macos),
+        () async => '1.0.0',
+      );
+      addTearDown(controller.dispose);
+      await tester.runAsync(controller.check);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: OxwaldTheme.light(),
+          home: Scaffold(body: UpdateCenter(controller: controller)),
+        ),
+      );
+      expect(find.text('Скачать и открыть DMG'), findsOneWidget);
+      expect(find.text('Скачать DMG вручную на GitHub'), findsOneWidget);
+
+      await tester.runAsync(controller.install);
+      await tester.pump();
+      expect(find.text('Открыть DMG снова'), findsOneWidget);
+      expect(
+        find.textContaining('перетащите приложение из образа'),
+        findsOneWidget,
+      );
+
+      await tester.runAsync(controller.install);
+      expect(fixture.launched, hasLength(2));
+      expect(
+        fixture.requests.where((url) => url.pathSegments.last == _dmg),
+        hasLength(1),
+      );
+    },
+  );
+
+  test('does not hand off a macOS image with a mismatched checksum', () async {
+    final updater = fixture.updater(UpdatePlatform.macos);
+    final update = (await updater.checkForUpdate('1.0.0'))!;
+    fixture.chunks = [
+      [10, 20, 30, 41],
+    ];
+
+    await expectLater(
+      updater.downloadAndInstall(update),
+      throwsA(isA<UpdateException>()),
+    );
+    expect(fixture.launched, isEmpty);
+    expect(fixture.staging, isEmpty);
   });
 
   testWidgets(

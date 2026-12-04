@@ -15,7 +15,7 @@ import (
 	"unicode/utf8"
 )
 
-//go:embed templates/*.html templates/passkeys.js
+//go:embed templates/*.html templates/passkeys.js templates/native-qr.js
 var templateFS embed.FS
 
 const (
