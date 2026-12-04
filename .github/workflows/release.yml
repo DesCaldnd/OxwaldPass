@@ -68,9 +68,17 @@ jobs:
     with:
       release-version: ${{ needs.version.outputs.version }}
 
+  macos:
+    name: macOS DMG installer
+    needs: version
+    if: needs.version.outputs.version != ''
+    uses: ./.github/workflows/macos.yml
+    with:
+      release-version: ${{ needs.version.outputs.version }}
+
   publish:
     name: Publish image and GitHub release
-    needs: [version, android, windows]
+    needs: [version, android, windows, macos]
     runs-on: oxwald-k3s
     timeout-minutes: 30
     permissions:
@@ -91,11 +99,15 @@ jobs:
         with:
           name: windows-release
           path: ${{ runner.temp }}/oxwald-artifacts
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: macos-dmg
+          path: ${{ runner.temp }}/oxwald-artifacts
       - name: Check release assets
         shell: bash
         working-directory: ${{ runner.temp }}/oxwald-artifacts
         run: |
-          sha256sum OxwaldPass-android.apk OxwaldPass-windows-x64.exe > SHA256SUMS
+          sha256sum OxwaldPass-android.apk OxwaldPass-windows-x64.exe OxwaldPass-macos.dmg > SHA256SUMS
           sha256sum --check SHA256SUMS
       - name: Install GitHub CLI if needed
         shell: bash
@@ -147,5 +159,5 @@ jobs:
               --verify-tag --draft --generate-notes
           fi
           gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber \
-            OxwaldPass-android.apk OxwaldPass-windows-x64.exe SHA256SUMS
+            OxwaldPass-android.apk OxwaldPass-windows-x64.exe OxwaldPass-macos.dmg SHA256SUMS
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest

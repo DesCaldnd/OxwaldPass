@@ -1,0 +1,58 @@
+name: Build macOS installer
+on:
+  workflow_call:
+    inputs:
+      release-version:
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: macos-26
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: client
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: '3.47.9'
+          channel: stable
+          cache: true
+      - name: Build macOS desktop app
+        env:
+          RELEASE_VERSION: ${{ inputs.release-version }}
+        run: |
+          flutter pub get --enforce-lockfile
+          build_args=()
+          if [[ -n "$RELEASE_VERSION" ]]; then
+            build_args+=(--build-name "$RELEASE_VERSION" --build-number "$GITHUB_RUN_NUMBER")
+          fi
+          flutter build macos --release --no-pub "${build_args[@]}"
+      - name: Package and verify DMG
+        run: |
+          app=build/macos/Build/Products/Release/OxwaldPass.app
+          test -x "$app/Contents/MacOS/OxwaldPass"
+          staging_dir=$(mktemp -d "$RUNNER_TEMP/oxwald-dmg.XXXXXX")
+          trap 'rm -rf "$staging_dir"' EXIT
+          artifact_dir="$RUNNER_TEMP/oxwald-artifacts"
+          mkdir -p "$artifact_dir"
+          ditto "$app" "$staging_dir/OxwaldPass.app"
+          ln -s /Applications "$staging_dir/Applications"
+          dmg="$artifact_dir/OxwaldPass-macos.dmg"
+          hdiutil create -volname OxwaldPass -srcfolder "$staging_dir" -format UDZO "$dmg"
+          hdiutil verify "$dmg"
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: macos-dmg
+          path: ${{ runner.temp }}/oxwald-artifacts/OxwaldPass-macos.dmg
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
