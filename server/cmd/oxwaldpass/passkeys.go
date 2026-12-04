@@ -111,13 +111,9 @@ func (a *webAdapter) BeginPasskeyRegistration(ctx context.Context, actor web.Use
 	if a.passkeys == nil {
 		return nil, web.ErrUnavailable
 	}
-	u, err := a.verifyWebCredentials(ctx, actor.Username, password, totp)
+	uid, err := a.reauthenticatePasskeyOwner(ctx, actor, password, totp)
 	if err != nil {
 		return nil, err
-	}
-	uid, err := uuid.Parse(actor.ID)
-	if err != nil || u.ID != actor.ID {
-		return nil, web.ErrUnauthorized
 	}
 	session, creation, err := a.passkeys.BeginRegistration(ctx, &auth.WebAuthnUser{
 		ID: uid, Username: actor.Username, DisplayName: actor.DisplayName,
@@ -154,6 +150,64 @@ func (a *webAdapter) FinishPasskeyRegistration(ctx context.Context, actor web.Us
 		return web.ErrInvalidInput
 	}
 	return nil
+}
+
+func (a *webAdapter) ListPasskeys(ctx context.Context, actor web.User) ([]web.PasskeySummary, error) {
+	if a.passkeys == nil {
+		return nil, web.ErrUnavailable
+	}
+	uid, err := uuid.Parse(actor.ID)
+	if err != nil {
+		return nil, web.ErrUnauthorized
+	}
+	records, err := a.passkeys.ListCredentials(ctx, uid)
+	if err != nil {
+		return nil, err
+	}
+	keys := make([]web.PasskeySummary, 0, len(records))
+	for _, record := range records {
+		keys = append(keys, web.PasskeySummary{
+			ID: record.ID.String(), Name: record.Name, CreatedAt: record.CreatedAt, LastUsedAt: record.LastUsedAt,
+		})
+	}
+	return keys, nil
+}
+
+func (a *webAdapter) RevokePasskey(ctx context.Context, actor web.User, id, password, totp string) error {
+	if a.passkeys == nil {
+		return web.ErrUnavailable
+	}
+	keyID, err := uuid.Parse(id)
+	if err != nil {
+		return web.ErrInvalidInput
+	}
+	uid, err := a.reauthenticatePasskeyOwner(ctx, actor, password, totp)
+	if errors.Is(err, web.ErrUnauthorized) {
+		return web.ErrInvalidPassword
+	}
+	if err != nil {
+		return err
+	}
+	err = a.passkeys.DeleteCredential(ctx, uid, keyID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return web.ErrNotFound
+	}
+	return err
+}
+
+func (a *webAdapter) reauthenticatePasskeyOwner(ctx context.Context, actor web.User, password, totp string) (uuid.UUID, error) {
+	uid, err := uuid.Parse(actor.ID)
+	if err != nil {
+		return uuid.Nil, web.ErrUnauthorized
+	}
+	user, err := a.verifyWebCredentials(ctx, actor.Username, password, totp)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if user.ID != actor.ID {
+		return uuid.Nil, web.ErrUnauthorized
+	}
+	return uid, nil
 }
 
 func passkeyCredentialRequest(ctx context.Context, credential json.RawMessage) (*http.Request, error) {
