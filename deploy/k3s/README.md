@@ -76,17 +76,20 @@ version, Git revision, and GHCR manifest digest. The opt-in CronJob checks the
 latest published stable release every five minutes. It updates the
 `oxwaldpass` Deployment to the published digest and checks rollout readiness
 and public OIDC discovery. The server applies database migrations during
-startup.
+startup. The Release workflow remains in progress for up to 15 minutes after
+publishing while its **Verify production deployment** job waits for public
+OIDC discovery to report the released commit in `X-OxwaldPass-Revision`.
 
 The CronJob uses a projected service account token whose Role grants only
 `get` and `patch` on the named Deployment in the `oxwaldpass` namespace.
 It needs network access to the Kubernetes API and public GitHub and OxwaldPass
 endpoints. Runner pods and GitHub Actions need no cluster credentials.
 
-Install the opt-in manifests once the application is running. Set
-`release_tag` to a published release that contains `reconcile-release` and
-`server-image.json`. The CronJob starts suspended. Pin its controller image
-and run one reconciliation before enabling the schedule.
+For the first setup, start the installation as soon as the GitHub release
+containing `reconcile-release` and `server-image.json` is public and the
+deployment verification job is waiting. Set `release_tag` to that release.
+The CronJob starts suspended. Pin its controller image and run one
+reconciliation before enabling the schedule.
 
 ```bash
 (
@@ -117,7 +120,9 @@ and run one reconciliation before enabling the schedule.
 The controller image remains pinned as the application image advances. To
 update the controller, set the CronJob image to a newer controller digest.
 When applying the base manifests again, use an image override with the current
-application digest to preserve the deployed version.
+application digest to preserve the deployed version. If verification times
+out during first setup, finish enabling the CronJob and rerun only **Verify
+production deployment** in the original Release run.
 
 To pause updates before a manual rollback, suspend the CronJob and wait for any
 running reconciliation to finish.

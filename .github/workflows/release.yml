@@ -136,6 +136,7 @@ jobs:
           trap 'rm -f -- "$metadata"' EXIT
           docker buildx build --platform linux/amd64 --push \
             --metadata-file "$metadata" \
+            --build-arg "OXWALDPASS_REVISION=$GITHUB_SHA" \
             --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --label "org.opencontainers.image.version=$RELEASE_VERSION" \
@@ -184,3 +185,45 @@ jobs:
           gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber \
             OxwaldPass-android.apk OxwaldPass-windows-x64.exe OxwaldPass-macos.dmg server-image.json SHA256SUMS
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+
+  deploy:
+    name: Verify production deployment
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    permissions: {}
+    steps:
+      - name: Wait for the released revision
+        shell: bash
+        run: |
+          discovery_url=https://oxwald.ru/pass/.well-known/openid-configuration
+          deadline=$((SECONDS + 15 * 60))
+          headers=$(mktemp)
+          trap 'rm -f -- "$headers"' EXIT
+          last_revision=unavailable
+
+          while (( SECONDS < deadline )); do
+            remaining=$((deadline - SECONDS))
+            (( remaining > 0 )) || break
+            request_timeout=$((remaining < 10 ? remaining : 10))
+            if status=$(curl --fail --silent --show-error --connect-timeout 4 --max-time "$request_timeout" \
+              --header 'Cache-Control: no-cache' --dump-header "$headers" --output /dev/null \
+              --write-out '%{http_code}' "$discovery_url") && [[ "$status" == 200 ]]; then
+              revision=$(awk 'tolower($1) == "x-oxwaldpass-revision:" { sub(/\r$/, "", $2); print $2 }' "$headers")
+              if [[ "$revision" == "$GITHUB_SHA" ]]; then
+                printf 'Production is serving revision %s.\n' "$revision"
+                exit 0
+              fi
+              if [[ "$revision" =~ ^[0-9a-f]{40}$ ]]; then
+                last_revision=$revision
+              fi
+            fi
+            remaining=$((deadline - SECONDS))
+            if (( remaining > 0 )); then
+              sleep "$((remaining < 15 ? remaining : 15))"
+            fi
+          done
+
+          printf '::error::Production did not report revision %s within 15 minutes. Last reported revision: %s.\n' \
+            "$GITHUB_SHA" "$last_revision"
+          exit 1
