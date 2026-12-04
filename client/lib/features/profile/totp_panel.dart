@@ -56,17 +56,17 @@ class TotpPanel extends StatelessWidget {
         showChevron: true,
         onTap: () => _openWizard(context),
       ),
-      if (PasskeyClient.supported)
-        EnrollmentTile(api: api, totpEnabled: enabled)
-      else if (defaultTargetPlatform == TargetPlatform.macOS &&
-          api.issuer.scheme == 'https')
-        OxwaldListTile(
-          title: 'Добавить ключ доступа',
-          subtitle: 'Открыть страницу безопасности в браузере',
-          leading: const OxwaldIconTile(icon: Icons.key_rounded),
-          trailing: const Icon(Icons.open_in_new_rounded),
-          onTap: () => _openSecurityPage(context),
-        ),
+      if (defaultTargetPlatform == TargetPlatform.macOS) ...[
+        if (api.issuer.scheme == 'https')
+          OxwaldListTile(
+            title: 'Добавить ключ доступа',
+            subtitle: 'Открыть страницу безопасности в браузере',
+            leading: const OxwaldIconTile(icon: Icons.key_rounded),
+            trailing: const Icon(Icons.open_in_new_rounded),
+            onTap: () => _openSecurityPage(context),
+          ),
+      ] else if (PasskeyClient.supported)
+        EnrollmentTile(api: api, totpEnabled: enabled),
     ],
   );
 }
