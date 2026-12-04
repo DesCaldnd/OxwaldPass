@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:oxwald_design/oxwald_design.dart';
 import 'package:oxwald_proto/oxwald_proto.dart';
 
+import '../core/updates/companion_updater.dart';
 import 'hub_catalog.dart';
 
 class HubHome extends StatefulWidget {
@@ -9,25 +10,39 @@ class HubHome extends StatefulWidget {
     super.key,
     required this.catalog,
     this.updateBanner,
+    this.openCompanionUpdates,
     this.quickActions = const [],
   });
 
   final HubCatalog catalog;
   final Widget? updateBanner;
+  final VoidCallback? openCompanionUpdates;
   final List<Widget> quickActions;
 
   @override
   State<HubHome> createState() => _HubHomeState();
 }
 
-class _HubHomeState extends State<HubHome> {
+class _HubHomeState extends State<HubHome> with WidgetsBindingObserver {
   late Future<List<CatalogApp>> _apps;
   late Future<List<ActivityCard>> _activity;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) setState(_load);
   }
 
   @override
@@ -219,6 +234,8 @@ class _HubHomeState extends State<HubHome> {
                             ? () => _launch(
                                 () => widget.catalog.openApp(app.manifest),
                               )
+                            : app.supported && app.manifest.appId == ibookAppId
+                            ? widget.openCompanionUpdates
                             : null,
                       ),
                     ),

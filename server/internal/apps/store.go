@@ -1,6 +1,7 @@
 package apps
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 	"errors"
@@ -22,7 +23,8 @@ var (
 	// ErrNotFound is returned when an app or release does not exist.
 	ErrNotFound = errors.New("apps: not found")
 	// ErrReleaseExists is returned when a release with the same (app_id, platform, version) already exists.
-	ErrReleaseExists = errors.New("apps: release version already exists")
+	ErrReleaseExists    = errors.New("apps: release version already exists")
+	ErrReleaseDowngrade = errors.New("apps: release version and build must both advance")
 )
 
 // AppRecord represents an application catalog entry and OAuth client metadata.
@@ -48,8 +50,16 @@ type ReleaseRecord struct {
 	DownloadURL      string
 	SHA256           string
 	SignatureEd25519 []byte
+	RSASignature     []byte
 	Changelog        string
 	PublishedAt      time.Time
+}
+
+// ReleaseNotice is an existing Feed notification inserted with a verified release.
+type ReleaseNotice struct {
+	ID, UserID                      uuid.UUID
+	AppID, Title, Body, CollapseKey string
+	PublishedAt                     time.Time
 }
 
 // Store defines persistence operations for apps and app releases.
@@ -59,7 +69,7 @@ type Store interface {
 	UpsertApp(ctx context.Context, app AppRecord) (*AppRecord, error)
 	DeleteApp(ctx context.Context, appID string) error
 
-	CreateRelease(ctx context.Context, rel ReleaseRecord) (*ReleaseRecord, error)
+	CreateRelease(ctx context.Context, rel ReleaseRecord, appName string, putArtifact func() error) (*ReleaseRecord, []ReleaseNotice, error)
 	ListReleases(ctx context.Context, appID string, platform idv1.DevicePlatform) ([]*ReleaseRecord, error)
 }
 
@@ -195,9 +205,38 @@ func (s *PGStore) DeleteApp(ctx context.Context, appID string) error {
 	return nil
 }
 
-func (s *PGStore) CreateRelease(ctx context.Context, rel ReleaseRecord) (*ReleaseRecord, error) {
+func (s *PGStore) CreateRelease(ctx context.Context, rel ReleaseRecord, appName string, putArtifact func() error) (*ReleaseRecord, []ReleaseNotice, error) {
 	if s.pool == nil {
-		return nil, errors.New("apps: nil pgxpool")
+		return nil, nil, errors.New("apps: nil pgxpool")
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer tx.Rollback(ctx)
+	// Serialize publication against changes to this app's existing releases and
+	// registry metadata. Concurrent retries cannot publish extra notifications.
+	app, err := scanAppRecord(tx.QueryRow(ctx, `SELECT app_id, tier, client_secret_hash, redirect_uris, allowed_scopes, manifest_json, created_at, updated_at FROM apps WHERE app_id = $1 FOR UPDATE`, rel.AppID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	if app.Tier != idv1.AppTier_APP_TIER_ECOSYSTEM || !manifestSupportsPlatform(app.Manifest, rel.Platform) {
+		return nil, nil, ErrNotFound
+	}
+	previous, err := listReleases(ctx, tx, rel.AppID, rel.Platform)
+	if err != nil {
+		return nil, nil, err
+	}
+	if same, err := checkReleaseOrder(previous, rel); same != nil || err != nil {
+		return same, nil, err
+	}
+	if putArtifact != nil {
+		if err := putArtifact(); err != nil {
+			return nil, nil, fmt.Errorf("apps: store release artifact: %w", err)
+		}
 	}
 
 	if rel.ID == "" {
@@ -210,10 +249,10 @@ func (s *PGStore) CreateRelease(ctx context.Context, rel ReleaseRecord) (*Releas
 	sigHex := hex.EncodeToString(rel.SignatureEd25519)
 
 	const q = `
-		INSERT INTO app_releases (id, app_id, platform, version, build_number, file_path, download_url, sha256, signature_ed25519, changelog, published_at)
-		VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		INSERT INTO app_releases (id, app_id, platform, version, build_number, file_path, download_url, sha256, signature_ed25519, changelog, published_at, rsa_signature)
+		VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 	`
-	_, err := s.pool.Exec(ctx, q,
+	_, err = tx.Exec(ctx, q,
 		rel.ID,
 		rel.AppID,
 		platformToDB(rel.Platform),
@@ -225,25 +264,97 @@ func (s *PGStore) CreateRelease(ctx context.Context, rel ReleaseRecord) (*Releas
 		sigHex,
 		rel.Changelog,
 		rel.PublishedAt,
+		rel.RSASignature,
 	)
 	if err != nil {
 		if isUniqueViolation(err) {
-			return nil, ErrReleaseExists
+			return nil, nil, ErrReleaseExists
 		}
-		return nil, fmt.Errorf("apps: insert release: %w", err)
+		return nil, nil, fmt.Errorf("apps: insert release: %w", err)
 	}
+	notices, err := insertReleaseNotices(ctx, tx, rel, appName)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, nil, err
+	}
+	return &rel, notices, nil
+}
 
-	cp := cloneRelease(rel)
-	return &cp, nil
+func checkReleaseOrder(previous []*ReleaseRecord, proposed ReleaseRecord) (*ReleaseRecord, error) {
+	for _, existing := range previous {
+		if existing.Version != proposed.Version {
+			continue
+		}
+		if existing.BuildNumber == proposed.BuildNumber && existing.FilePath == proposed.FilePath &&
+			existing.DownloadURL == proposed.DownloadURL && strings.EqualFold(existing.SHA256, proposed.SHA256) &&
+			bytes.Equal(existing.SignatureEd25519, proposed.SignatureEd25519) && bytes.Equal(existing.RSASignature, proposed.RSASignature) &&
+			existing.Changelog == proposed.Changelog {
+			return existing, nil
+		}
+		return nil, ErrReleaseExists
+	}
+	for _, existing := range previous {
+		if proposed.BuildNumber <= existing.BuildNumber || CompareSemVer(proposed.Version, existing.Version) <= 0 {
+			return nil, ErrReleaseDowngrade
+		}
+	}
+	return nil, nil
+}
+
+func insertReleaseNotices(ctx context.Context, tx pgx.Tx, rel ReleaseRecord, appName string) ([]ReleaseNotice, error) {
+	if strings.TrimSpace(appName) == "" {
+		appName = rel.AppID
+	}
+	platform := platformToDB(rel.Platform)
+	template := ReleaseNotice{
+		AppID:       rel.AppID,
+		Title:       "Доступно обновление " + appName,
+		Body:        fmt.Sprintf("Версия %s доступна в Центре обновлений OxwaldPass.", rel.Version),
+		CollapseKey: fmt.Sprintf("app-release:%s:%s:%s", rel.AppID, strings.ToLower(platform), rel.Version),
+		PublishedAt: rel.PublishedAt,
+	}
+	rows, err := tx.Query(ctx, `
+INSERT INTO notifications (id, user_id, app_id, title, body, priority, collapse_key, delivered_at, created_at)
+SELECT gen_random_uuid(), recipient.user_id, $1, $3, $4, 'NORMAL', $5, $6, $6
+FROM (
+	SELECT DISTINCT s.user_id
+	FROM sessions s
+	JOIN users u ON u.id = s.user_id AND u.disabled_at IS NULL
+	JOIN devices d ON d.id = s.device_id AND d.user_id = s.user_id AND d.revoked_at IS NULL
+	WHERE s.app_id = $1 AND d.platform = $2 AND s.revoked_at IS NULL AND s.sliding_expires_at > $6
+) recipient
+RETURNING id, user_id`, rel.AppID, platform, template.Title, template.Body, template.CollapseKey, rel.PublishedAt)
+	if err != nil {
+		return nil, fmt.Errorf("apps: publish release notifications: %w", err)
+	}
+	defer rows.Close()
+	var notices []ReleaseNotice
+	for rows.Next() {
+		notice := template
+		if err := rows.Scan(&notice.ID, &notice.UserID); err != nil {
+			return nil, err
+		}
+		notices = append(notices, notice)
+	}
+	return notices, rows.Err()
+}
+
+type releaseQueryer interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
 }
 
 func (s *PGStore) ListReleases(ctx context.Context, appID string, platform idv1.DevicePlatform) ([]*ReleaseRecord, error) {
 	if s.pool == nil {
 		return nil, errors.New("apps: nil pgxpool")
 	}
+	return listReleases(ctx, s.pool, appID, platform)
+}
 
+func listReleases(ctx context.Context, queryer releaseQueryer, appID string, platform idv1.DevicePlatform) ([]*ReleaseRecord, error) {
 	q := `
-		SELECT id::text, app_id, platform, version, build_number, file_path, download_url, sha256, signature_ed25519, changelog, published_at
+		SELECT id::text, app_id, platform, version, build_number, file_path, download_url, sha256, signature_ed25519, changelog, published_at, rsa_signature
 		FROM app_releases
 		WHERE app_id = $1
 	`
@@ -254,7 +365,7 @@ func (s *PGStore) ListReleases(ctx context.Context, appID string, platform idv1.
 	}
 	q += ` ORDER BY build_number DESC, published_at DESC`
 
-	rows, err := s.pool.Query(ctx, q, args...)
+	rows, err := queryer.Query(ctx, q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("apps: list releases: %w", err)
 	}
@@ -269,7 +380,7 @@ func (s *PGStore) ListReleases(ctx context.Context, appID string, platform idv1.
 		)
 		if err := rows.Scan(
 			&r.ID, &r.AppID, &platformStr, &r.Version, &r.BuildNumber,
-			&r.FilePath, &r.DownloadURL, &r.SHA256, &sigHex, &r.Changelog, &r.PublishedAt,
+			&r.FilePath, &r.DownloadURL, &r.SHA256, &sigHex, &r.Changelog, &r.PublishedAt, &r.RSASignature,
 		); err != nil {
 			return nil, fmt.Errorf("apps: scan release: %w", err)
 		}
@@ -398,5 +509,6 @@ func isUniqueViolation(err error) bool {
 func cloneRelease(r ReleaseRecord) ReleaseRecord {
 	cp := r
 	cp.SignatureEd25519 = append([]byte(nil), r.SignatureEd25519...)
+	cp.RSASignature = append([]byte(nil), r.RSASignature...)
 	return cp
 }

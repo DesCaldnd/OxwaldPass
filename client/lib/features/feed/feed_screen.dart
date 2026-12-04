@@ -5,16 +5,22 @@ import 'package:oxwald_design/oxwald_design.dart';
 import 'package:oxwald_proto/oxwald_proto.dart' as proto;
 
 import '../../core/pass_api.dart';
+import '../../core/updates/companion_updater.dart';
 import 'feed_data.dart';
 import 'rule_editor.dart';
 
 class FeedScreen extends StatefulWidget {
-  FeedScreen({super.key, required PassApi api})
+  FeedScreen({super.key, required PassApi api, this.openUpdates})
     : source = GrpcFeedDataSource(api);
 
-  const FeedScreen.withSource({super.key, required this.source});
+  const FeedScreen.withSource({
+    super.key,
+    required this.source,
+    this.openUpdates,
+  });
 
   final FeedDataSource source;
+  final VoidCallback? openUpdates;
 
   @override
   State<FeedScreen> createState() => _FeedScreenState();
@@ -23,6 +29,9 @@ class FeedScreen extends StatefulWidget {
 enum _FeedTab { notifications, rules }
 
 class _FeedScreenState extends State<FeedScreen> {
+  static final _updateNoticeKey = RegExp(
+    r'^app-release:oxwald\.ibook:android:[0-9]+\.[0-9]+\.[0-9]+$',
+  );
   final _notifications = <String, proto.Notification>{};
   final _locallyRead = <String>{};
   final _busy = <String>{};
@@ -111,13 +120,25 @@ class _FeedScreenState extends State<FeedScreen> {
   Future<void> _openNotice(proto.Notification notice, proto.AppManifest? app) =>
       _runNotice(notice, () async {
         await widget.source.markRead([notice.notificationId]);
-        if (mounted) setState(() => _locallyRead.add(notice.notificationId));
+        if (!mounted) return;
+        setState(() => _locallyRead.add(notice.notificationId));
+        if (_isUpdateNotice(notice)) {
+          widget.openUpdates?.call();
+          return;
+        }
         if (app != null && notice.deepLink.isNotEmpty) {
           if (!await widget.source.open(app, notice.deepLink)) {
             _showMessage('Не удалось открыть приложение.');
           }
         }
       });
+
+  bool _isUpdateNotice(proto.Notification notice) =>
+      widget.openUpdates != null &&
+      notice.appId == ibookAppId &&
+      notice.deepLink.isEmpty &&
+      notice.actionButtons.isEmpty &&
+      _updateNoticeKey.hasMatch(notice.collapseKey);
 
   Future<void> _execute(
     proto.Notification notice,
@@ -396,6 +417,7 @@ class _FeedScreenState extends State<FeedScreen> {
             appName: _name(notice.appId, apps),
             read: _read(notice),
             busy: _busy.contains(notice.notificationId),
+            opensUpdates: _isUpdateNotice(notice),
             onOpen: () => _openNotice(notice, apps[notice.appId]),
             onAction: (button) => _execute(
               notice,
@@ -416,6 +438,7 @@ class _NoticeCard extends StatelessWidget {
     required this.appName,
     required this.read,
     required this.busy,
+    required this.opensUpdates,
     required this.onOpen,
     required this.onAction,
   });
@@ -424,6 +447,7 @@ class _NoticeCard extends StatelessWidget {
   final String appName;
   final bool read;
   final bool busy;
+  final bool opensUpdates;
   final VoidCallback onOpen;
   final ValueChanged<proto.NotificationActionButton> onAction;
 
@@ -436,7 +460,9 @@ class _NoticeCard extends StatelessWidget {
         proto.NotificationPriority.NOTIFICATION_PRIORITY_URGENT;
     return OxwaldCard(
       variant: read ? OxwaldCardVariant.inset : OxwaldCardVariant.filled,
-      onTap: busy || (read && notice.deepLink.isEmpty) ? null : onOpen,
+      onTap: busy || (read && notice.deepLink.isEmpty && !opensUpdates)
+          ? null
+          : onOpen,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: OxwaldSpacing.s8,
@@ -460,7 +486,9 @@ class _NoticeCard extends StatelessWidget {
           Text(notice.title, style: context.oxText.titleSmall),
           if (notice.body.isNotEmpty)
             Text(notice.body, style: context.oxText.bodySmall),
-          if (notice.actionButtons.isNotEmpty || notice.deepLink.isNotEmpty)
+          if (notice.actionButtons.isNotEmpty ||
+              notice.deepLink.isNotEmpty ||
+              opensUpdates)
             Wrap(
               spacing: OxwaldSpacing.s8,
               runSpacing: OxwaldSpacing.s8,
@@ -475,6 +503,11 @@ class _NoticeCard extends StatelessWidget {
                 if (notice.deepLink.isNotEmpty)
                   OxwaldButton(
                     label: 'Открыть',
+                    onPressed: busy ? null : onOpen,
+                  ),
+                if (opensUpdates)
+                  OxwaldButton(
+                    label: 'Центр обновлений',
                     onPressed: busy ? null : onOpen,
                   ),
               ],

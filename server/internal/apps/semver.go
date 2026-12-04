@@ -27,19 +27,22 @@ func ParseSemVer(raw string) (SemVer, error) {
 	if idx := strings.IndexByte(s, '+'); idx >= 0 {
 		build = s[idx+1:]
 		s = s[:idx]
+		if !validIdentifiers(build, false) {
+			return SemVer{}, fmt.Errorf("apps: invalid build metadata in %q", raw)
+		}
 	}
 
 	var pre string
 	if idx := strings.IndexByte(s, '-'); idx >= 0 {
 		pre = s[idx+1:]
 		s = s[:idx]
-		if pre == "" {
+		if !validIdentifiers(pre, true) {
 			return SemVer{}, fmt.Errorf("apps: invalid prerelease in %q", raw)
 		}
 	}
 
 	parts := strings.Split(s, ".")
-	if len(parts) < 2 || len(parts) > 3 {
+	if len(parts) != 3 {
 		return SemVer{}, fmt.Errorf("apps: invalid semver %q", raw)
 	}
 
@@ -51,12 +54,9 @@ func ParseSemVer(raw string) (SemVer, error) {
 	if err != nil {
 		return SemVer{}, fmt.Errorf("apps: invalid minor in %q: %w", raw, err)
 	}
-	patch := 0
-	if len(parts) == 3 {
-		patch, err = parseNonNegInt(parts[2])
-		if err != nil {
-			return SemVer{}, fmt.Errorf("apps: invalid patch in %q: %w", raw, err)
-		}
+	patch, err := parseNonNegInt(parts[2])
+	if err != nil {
+		return SemVer{}, fmt.Errorf("apps: invalid patch in %q: %w", raw, err)
 	}
 
 	return SemVer{
@@ -111,14 +111,16 @@ func comparePrerelease(a, b string) int {
 		if pa[i] == pb[i] {
 			continue
 		}
-		na, errA := parseNonNegInt(pa[i])
-		nb, errB := parseNonNegInt(pb[i])
+		aNumeric, bNumeric := allASCIIDigits(pa[i]), allASCIIDigits(pb[i])
 		switch {
-		case errA == nil && errB == nil:
-			return cmpInt(na, nb)
-		case errA == nil && errB != nil:
+		case aNumeric && bNumeric:
+			if byLength := cmpInt(len(pa[i]), len(pb[i])); byLength != 0 {
+				return byLength
+			}
+			return strings.Compare(pa[i], pb[i])
+		case aNumeric:
 			return -1 // numeric identifiers have lower precedence than non-numeric
-		case errA != nil && errB == nil:
+		case bNumeric:
 			return 1
 		default:
 			return strings.Compare(pa[i], pb[i])
@@ -128,14 +130,38 @@ func comparePrerelease(a, b string) int {
 }
 
 func parseNonNegInt(s string) (int, error) {
-	if s == "" {
-		return 0, fmt.Errorf("empty integer")
+	if !allASCIIDigits(s) || len(s) > 1 && s[0] == '0' {
+		return 0, fmt.Errorf("invalid non-negative int %q", s)
 	}
 	v, err := strconv.Atoi(s)
 	if err != nil || v < 0 {
 		return 0, fmt.Errorf("invalid non-negative int %q", s)
 	}
 	return v, nil
+}
+
+func allASCIIDigits(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return s != ""
+}
+
+func validIdentifiers(value string, rejectNumericLeadingZero bool) bool {
+	for _, identifier := range strings.Split(value, ".") {
+		if identifier == "" || rejectNumericLeadingZero && len(identifier) > 1 && identifier[0] == '0' && allASCIIDigits(identifier) {
+			return false
+		}
+		for i := 0; i < len(identifier); i++ {
+			ch := identifier[i]
+			if !(ch >= '0' && ch <= '9' || ch >= 'A' && ch <= 'Z' || ch >= 'a' && ch <= 'z' || ch == '-') {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func cmpInt(a, b int) int {

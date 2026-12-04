@@ -73,7 +73,7 @@ class ReleaseUpdater {
     final client = HttpClient()..connectionTimeout = _timeout;
     return ReleaseUpdater(
       platform: platform,
-      request: (url) => _githubRequest(client, url),
+      request: (url) => githubRequest(client, url),
       temporaryDirectory: getTemporaryDirectory,
       launchInstaller: (file) => _install(platform, file),
       close: () => client.close(force: true),
@@ -373,7 +373,7 @@ class ReleaseUpdater {
     }
   }
 
-  static Future<UpdateResponse> _githubRequest(
+  static Future<UpdateResponse> githubRequest(
     HttpClient client,
     Uri url,
   ) async {

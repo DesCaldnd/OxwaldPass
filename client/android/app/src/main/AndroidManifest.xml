@@ -86,7 +86,7 @@
         <package android:name="ru.oxwald.buffer" />
         <package android:name="ru.oxwald.chat" />
         <package android:name="ru.oxwald.food" />
-        <package android:name="ru.oxwald.ibook" />
+        <package android:name="ru.oxwald.oxwaldibook" />
         <package android:name="ru.oxwald.link" />
         <package android:name="ru.oxwald.player" />
         <package android:name="ru.oxwald.torrent" />

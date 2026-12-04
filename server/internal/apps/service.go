@@ -7,7 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/url"
+	"net/http"
+	"os"
 	"path"
 	"regexp"
 	"strings"
@@ -51,18 +52,23 @@ func WithClock(now func() time.Time) Option {
 // Service implements idv1.AppsServiceServer plus Admin CRUD helpers.
 type Service struct {
 	idv1.UnimplementedAppsServiceServer
-	store           Store
-	blobs           storage.BlobStore
-	baseDownloadURL string
-	now             func() time.Time
+	store                  Store
+	blobs                  storage.BlobStore
+	baseDownloadURL        string
+	now                    func() time.Time
+	releaseTrust           ReleaseTrust
+	releaseOwner           func(context.Context) bool
+	releaseSignatureClient *http.Client
+	deliverReleaseNotice   func(context.Context, ReleaseNotice)
 }
 
 // NewService constructs an AppsService backed by store.
 func NewService(store Store, opts ...Option) *Service {
 	s := &Service{
-		store:           store,
-		baseDownloadURL: "https://oxwald.ru/pass/releases",
-		now:             func() time.Time { return time.Now().UTC() },
+		store:                  store,
+		baseDownloadURL:        "https://oxwald.ru/pass/releases",
+		now:                    func() time.Time { return time.Now().UTC() },
+		releaseSignatureClient: newReleaseSignatureClient(nil),
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -149,18 +155,19 @@ func (s *Service) CheckUpdates(ctx context.Context, req *idv1.CheckUpdatesReques
 	}
 
 	var updates []*idv1.AppRelease
+	seen := make(map[releaseTarget]bool)
 	for _, inst := range req.GetInstalled() {
 		appID := strings.TrimSpace(inst.GetAppId())
 		plat := inst.GetPlatform()
-		if appID == "" || plat == idv1.DevicePlatform_DEVICE_PLATFORM_UNSPECIFIED {
+		target := releaseTarget{appID, plat}
+		if !appIDRegexp.MatchString(appID) || !knownReleasePlatform(plat) || inst.GetCurrentBuildNumber() < 0 || seen[target] {
 			continue
 		}
-
-		rels, err := s.store.ListReleases(ctx, appID, plat)
+		seen[target] = true
+		latest, err := s.latestTrustedRelease(ctx, target)
 		if err != nil {
-			return nil, mapStoreErr(err)
+			return nil, err
 		}
-		latest := selectLatestRelease(rels)
 		if latest == nil {
 			continue
 		}
@@ -181,31 +188,52 @@ func (s *Service) CheckUpdateByVersion(ctx context.Context, appID string, platfo
 		return nil, false, err
 	}
 
-	rels, err := s.store.ListReleases(ctx, strings.TrimSpace(appID), platform)
+	latest, err := s.latestTrustedRelease(ctx, releaseTarget{strings.TrimSpace(appID), platform})
 	if err != nil {
-		return nil, false, mapStoreErr(err)
+		return nil, false, err
 	}
-	latest := selectLatestRelease(rels)
 	if latest == nil {
 		return nil, false, nil
 	}
 
-	baseline := &ReleaseRecord{
-		Version:     currentVersion,
-		BuildNumber: currentBuildNumber,
-	}
-	if IsNewerRelease(latest, baseline) {
+	if latest.BuildNumber > currentBuildNumber && (currentVersion == "" || CompareSemVer(latest.Version, currentVersion) >= 0) {
 		return releaseToProto(latest), true, nil
 	}
 	return nil, false, nil
 }
 
-// PublishRelease publishes a new release metadata record (supporting external download URLs such as GitHub Releases).
-// Restricted to ECOSYSTEM tier applications.
-func (s *Service) PublishRelease(ctx context.Context, req *idv1.PublishReleaseRequest) (*idv1.PublishReleaseResponse, error) {
-	if _, err := requireEcosystem(ctx); err != nil {
-		return nil, err
+func (s *Service) latestTrustedRelease(ctx context.Context, target releaseTarget) (*ReleaseRecord, error) {
+	if _, ok := s.releaseTrust[target]; !ok {
+		return nil, nil
 	}
+	app, err := s.store.GetApp(ctx, target.appID)
+	if errors.Is(err, ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, mapStoreErr(err)
+	}
+	if app.Tier != idv1.AppTier_APP_TIER_ECOSYSTEM || !manifestSupportsPlatform(app.Manifest, target.platform) {
+		return nil, nil
+	}
+	releases, err := s.store.ListReleases(ctx, target.appID, target.platform)
+	if err != nil {
+		return nil, mapStoreErr(err)
+	}
+	var latest *ReleaseRecord
+	for _, release := range releases {
+		if release.BuildNumber > 0 && s.releaseTrust.verify(*release) == nil && IsNewerRelease(release, latest) {
+			if _, err := ParseSemVer(release.Version); err == nil {
+				latest = release
+			}
+		}
+	}
+	return latest, nil
+}
+
+// PublishRelease publishes a new release metadata record (supporting external download URLs such as GitHub Releases).
+// Requires a live cluster owner token issued for the target application.
+func (s *Service) PublishRelease(ctx context.Context, req *idv1.PublishReleaseRequest) (*idv1.PublishReleaseResponse, error) {
 	if req == nil || req.GetRelease() == nil {
 		return nil, status.Error(codes.InvalidArgument, "release is required")
 	}
@@ -222,98 +250,125 @@ func (s *Service) PublishRelease(ctx context.Context, req *idv1.PublishReleaseRe
 // PublishReleaseWithArtifact stores a binary artifact in BlobStore (if configured) and publishes the release.
 // If artifact is nil, it falls back to direct external download_url metadata.
 func (s *Service) PublishReleaseWithArtifact(ctx context.Context, rel *idv1.AppRelease, artifact io.Reader, filename string) (*idv1.AppRelease, error) {
-	if _, err := requireEcosystem(ctx); err != nil {
-		return nil, err
-	}
 	if rel == nil {
 		return nil, status.Error(codes.InvalidArgument, "release is required")
 	}
 
 	cloned := proto.Clone(rel).(*idv1.AppRelease)
 	var filePath string
+	var putArtifact func() error
 
 	if artifact != nil {
 		if s.blobs == nil {
 			return nil, status.Error(codes.FailedPrecondition, "blob storage is not configured")
 		}
 		appID := strings.TrimSpace(cloned.GetAppId())
-		version := strings.TrimSpace(cloned.GetVersion())
+		version := strings.TrimPrefix(strings.TrimSpace(cloned.GetVersion()), "v")
 		if !appIDRegexp.MatchString(appID) {
 			return nil, status.Error(codes.InvalidArgument, "invalid app_id")
 		}
 		if _, err := ParseSemVer(version); err != nil {
 			return nil, status.Error(codes.InvalidArgument, "version must be valid SemVer")
 		}
-		if cloned.GetPlatform() == idv1.DevicePlatform_DEVICE_PLATFORM_UNSPECIFIED {
+		if !knownReleasePlatform(cloned.GetPlatform()) {
 			return nil, status.Error(codes.InvalidArgument, "platform is required")
 		}
-
-		cleanName := sanitizeFilename(filename)
-		blobKey := fmt.Sprintf("releases/%s/%s/%s/%s", appID, strings.ToLower(platformToDB(cloned.GetPlatform())), version, cleanName)
-
-		hasher := sha256.New()
-		tee := io.TeeReader(artifact, hasher)
-		if _, err := s.blobs.Put(ctx, blobKey, tee); err != nil {
-			return nil, status.Errorf(codes.Internal, "failed to store release artifact: %v", err)
+		filePath = fmt.Sprintf("releases/%s/%s/%s/%s", appID, strings.ToLower(platformToDB(cloned.GetPlatform())), version, sanitizeFilename(filename))
+		if strings.TrimSpace(cloned.GetDownloadUrl()) == "" && s.baseDownloadURL != "" {
+			cloned.DownloadUrl = s.baseDownloadURL + "/" + filePath
 		}
-
-		computedSHA := hex.EncodeToString(hasher.Sum(nil))
-		if providedSHA := strings.ToLower(strings.TrimSpace(cloned.GetSha256())); providedSHA != "" && providedSHA != computedSHA {
-			_ = s.blobs.Delete(ctx, blobKey)
+		if _, _, err := s.prepareRelease(ctx, cloned, filePath); err != nil {
+			return nil, err
+		}
+		staged, err := os.CreateTemp("", "oxwaldpass-release-*")
+		if err != nil {
+			return nil, status.Error(codes.Internal, "failed to stage release artifact")
+		}
+		defer os.Remove(staged.Name())
+		defer staged.Close()
+		hasher := sha256.New()
+		if _, err := io.Copy(io.MultiWriter(staged, hasher), artifact); err != nil {
+			return nil, status.Error(codes.Internal, "failed to stage release artifact")
+		}
+		if !strings.EqualFold(cloned.GetSha256(), hex.EncodeToString(hasher.Sum(nil))) {
 			return nil, status.Error(codes.InvalidArgument, "artifact sha256 does not match provided sha256")
 		}
-		cloned.Sha256 = computedSHA
-		filePath = blobKey
-		if strings.TrimSpace(cloned.GetDownloadUrl()) == "" && s.baseDownloadURL != "" {
-			cloned.DownloadUrl = s.baseDownloadURL + "/" + blobKey
+		if _, err := staged.Seek(0, io.SeekStart); err != nil {
+			return nil, status.Error(codes.Internal, "failed to read staged release artifact")
+		}
+		putArtifact = func() error {
+			_, err := s.blobs.Put(ctx, filePath, staged)
+			return err
 		}
 	}
 
-	created, err := s.publishReleaseInternal(ctx, cloned, filePath)
+	record, appName, err := s.prepareRelease(ctx, cloned, filePath)
 	if err != nil {
-		if filePath != "" && s.blobs != nil {
-			_ = s.blobs.Delete(ctx, filePath)
-		}
+		return nil, err
+	}
+	created, err := s.commitRelease(ctx, record, appName, putArtifact)
+	if err != nil {
 		return nil, err
 	}
 	return releaseToProto(created), nil
 }
 
 func (s *Service) publishReleaseInternal(ctx context.Context, rel *idv1.AppRelease, filePath string) (*ReleaseRecord, error) {
+	record, appName, err := s.prepareRelease(ctx, rel, filePath)
+	if err != nil {
+		return nil, err
+	}
+	return s.commitRelease(ctx, record, appName, nil)
+}
+
+func (s *Service) commitRelease(ctx context.Context, record ReleaseRecord, appName string, putArtifact func() error) (*ReleaseRecord, error) {
+	created, notices, err := s.store.CreateRelease(ctx, record, appName, putArtifact)
+	if err != nil {
+		return nil, mapStoreErr(err)
+	}
+	if s.deliverReleaseNotice != nil {
+		for _, notice := range notices {
+			s.deliverReleaseNotice(ctx, notice)
+		}
+	}
+	return created, nil
+}
+
+func (s *Service) prepareRelease(ctx context.Context, rel *idv1.AppRelease, filePath string) (record ReleaseRecord, appName string, err error) {
+	principal, err := requireEcosystem(ctx)
+	if err != nil {
+		return record, "", err
+	}
 	appID := strings.TrimSpace(rel.GetAppId())
 	if !appIDRegexp.MatchString(appID) {
-		return nil, status.Error(codes.InvalidArgument, "invalid app_id")
+		return record, "", status.Error(codes.InvalidArgument, "invalid app_id")
 	}
-	if rel.GetPlatform() == idv1.DevicePlatform_DEVICE_PLATFORM_UNSPECIFIED {
-		return nil, status.Error(codes.InvalidArgument, "platform is required")
+	if principal.AppID != appID || s.releaseOwner == nil || !s.releaseOwner(ctx) {
+		return record, "", status.Error(codes.PermissionDenied, "an active owner token for the release app is required")
 	}
-	version := strings.TrimSpace(rel.GetVersion())
+	if !knownReleasePlatform(rel.GetPlatform()) {
+		return record, "", status.Error(codes.InvalidArgument, "platform is required")
+	}
+	version := strings.TrimPrefix(strings.TrimSpace(rel.GetVersion()), "v")
 	if _, err := ParseSemVer(version); err != nil {
-		return nil, status.Error(codes.InvalidArgument, "version must be valid SemVer")
+		return record, "", status.Error(codes.InvalidArgument, "version must be valid SemVer")
 	}
 	if rel.GetBuildNumber() <= 0 {
-		return nil, status.Error(codes.InvalidArgument, "build_number must be > 0")
+		return record, "", status.Error(codes.InvalidArgument, "build_number must be > 0")
 	}
 	sha := strings.ToLower(strings.TrimSpace(rel.GetSha256()))
 	if !sha256HexRegexp.MatchString(sha) {
-		return nil, status.Error(codes.InvalidArgument, "sha256 must be a 64-character hex string")
+		return record, "", status.Error(codes.InvalidArgument, "sha256 must be a 64-character hex string")
 	}
 	dlURL := strings.TrimSpace(rel.GetDownloadUrl())
-	if err := validateHTTPURL(dlURL); err != nil {
-		return nil, status.Error(codes.InvalidArgument, err.Error())
+	app, err := s.store.GetApp(ctx, appID)
+	if err != nil {
+		return record, "", mapStoreErr(err)
 	}
-
-	// Ensure the target application exists.
-	if _, err := s.store.GetApp(ctx, appID); err != nil {
-		return nil, mapStoreErr(err)
+	if app.Tier != idv1.AppTier_APP_TIER_ECOSYSTEM || !manifestSupportsPlatform(app.Manifest, rel.GetPlatform()) {
+		return record, "", status.Error(codes.FailedPrecondition, "release platform is not registered for this ecosystem app")
 	}
-
-	publishedAt := s.now()
-	if rel.GetPublishedAt() != nil {
-		publishedAt = rel.GetPublishedAt().AsTime().UTC()
-	}
-
-	created, err := s.store.CreateRelease(ctx, ReleaseRecord{
+	record = ReleaseRecord{
 		ID:               uuid.NewString(),
 		AppID:            appID,
 		Platform:         rel.GetPlatform(),
@@ -324,12 +379,45 @@ func (s *Service) publishReleaseInternal(ctx context.Context, rel *idv1.AppRelea
 		SHA256:           sha,
 		SignatureEd25519: append([]byte(nil), rel.GetSignatureEd25519()...),
 		Changelog:        rel.GetChangelog(),
-		PublishedAt:      publishedAt,
-	})
+		PublishedAt:      s.now().UTC().Truncate(time.Microsecond),
+	}
+	source, digest, err := s.releaseTrust.sourceFor(record)
+	if err != nil {
+		return record, "", err
+	}
+	if source.rsaKey != nil {
+		if filePath != "" || len(record.SignatureEd25519) != 0 {
+			return record, "", status.Error(codes.InvalidArgument, "OxwaldIBook requires the detached GitHub RSA signature")
+		}
+		record.RSASignature, err = s.resolveReleaseRSASignature(ctx, record)
+		if err != nil {
+			return record, "", err
+		}
+	}
+	if err := source.verifySignature(record, digest); err != nil {
+		return record, "", err
+	}
+	return record, app.Manifest.GetName(), nil
+}
+
+func (s *Service) resolveReleaseRSASignature(ctx context.Context, release ReleaseRecord) ([]byte, error) {
+	previous, err := s.store.ListReleases(ctx, release.AppID, release.Platform)
 	if err != nil {
 		return nil, mapStoreErr(err)
 	}
-	return created, nil
+	for _, existing := range previous {
+		if existing.Version == release.Version {
+			release.RSASignature = existing.RSASignature
+			if _, err := checkReleaseOrder([]*ReleaseRecord{existing}, release); err != nil {
+				return nil, mapStoreErr(err)
+			}
+			return release.RSASignature, nil
+		}
+	}
+	if _, err := checkReleaseOrder(previous, release); err != nil {
+		return nil, mapStoreErr(err)
+	}
+	return s.fetchReleaseRSASignature(ctx, release.DownloadURL)
 }
 
 // UpsertApp creates or updates an application manifest and OAuth client entry (Admin CRUD helper).
@@ -378,33 +466,6 @@ func (s *Service) ListReleases(ctx context.Context, appID string, platform idv1.
 	return out, nil
 }
 
-func selectLatestRelease(rels []*ReleaseRecord) *ReleaseRecord {
-	var best *ReleaseRecord
-	for _, r := range rels {
-		if IsNewerRelease(r, best) {
-			best = r
-		}
-	}
-	return best
-}
-
-func validateHTTPURL(raw string) error {
-	if raw == "" {
-		return errors.New("download_url is required")
-	}
-	u, err := url.Parse(raw)
-	if err != nil {
-		return errors.New("download_url is not a valid URL")
-	}
-	if u.Scheme != "http" && u.Scheme != "https" {
-		return errors.New("download_url must use http or https scheme")
-	}
-	if u.Host == "" {
-		return errors.New("download_url must include host")
-	}
-	return nil
-}
-
 func sanitizeFilename(name string) string {
 	base := path.Base(strings.ReplaceAll(strings.TrimSpace(name), "\\", "/"))
 	if base == "" || base == "." || base == "/" {
@@ -419,6 +480,8 @@ func mapStoreErr(err error) error {
 		return status.Error(codes.NotFound, err.Error())
 	case errors.Is(err, ErrReleaseExists):
 		return status.Error(codes.AlreadyExists, err.Error())
+	case errors.Is(err, ErrReleaseDowngrade):
+		return status.Error(codes.FailedPrecondition, err.Error())
 	default:
 		return status.Error(codes.Internal, "internal apps store error")
 	}

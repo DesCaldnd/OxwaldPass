@@ -44,6 +44,7 @@ type Config struct {
 	SigningKeySeed        string
 	WebAuthnAndroidSHA256 string
 	WebAuthnIBookSHA256   string
+	AppReleaseTrustJSON   string
 
 	SessionSlidingDays  int
 	AccessTokenTTLMin   int
@@ -112,6 +113,9 @@ func LoadFrom(lookup func(string) (string, bool)) (Config, error) {
 	}
 	if v, ok := lookup("WEBAUTHN_IBOOK_ANDROID_SHA256"); ok {
 		cfg.WebAuthnIBookSHA256 = strings.TrimSpace(v)
+	}
+	if v, ok := lookup("APP_RELEASE_TRUST_JSON"); ok {
+		cfg.AppReleaseTrustJSON = strings.TrimSpace(v)
 	}
 
 	var err error

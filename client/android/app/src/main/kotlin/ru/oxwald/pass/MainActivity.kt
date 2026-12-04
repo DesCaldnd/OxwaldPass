@@ -41,6 +41,25 @@ open class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "installApk" -> installApk(call.argument("path"), result)
                     "canInstallApk" -> result.success(canInstallApk())
+                    "companionBuildNumber" -> {
+                        try {
+                            result.success(CompanionApkVerifier(packageManager).installedBuild())
+                        } catch (_: SecurityException) {
+                            result.error("untrusted_companion", null, null)
+                        }
+                    }
+                    "verifyCompanionRelease" -> result.success(
+                        CompanionApkVerifier(packageManager).verifyRelease(
+                            getString(R.string.ibook_release_rsa_spki),
+                            call.argument<ByteArray>("digest"),
+                            call.argument<ByteArray>("signature")
+                        )
+                    )
+                    "installCompanionApk" -> installApk(
+                        call.argument("path"), result,
+                        companionBuild = call.argument<Number>("build")?.toLong() ?: 0L,
+                        companionVersion = call.argument<String>("version") ?: ""
+                    )
                     else -> result.notImplemented()
                 }
             }
@@ -152,7 +171,10 @@ open class MainActivity : FlutterActivity() {
     private fun canInstallApk(): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls()
 
-    private fun installApk(path: String?, result: MethodChannel.Result) {
+    private fun installApk(
+        path: String?, result: MethodChannel.Result,
+        companionBuild: Long? = null, companionVersion: String? = null
+    ) {
         if (path == null) {
             result.error("invalid_update", "Missing APK path", null)
             return
@@ -164,6 +186,12 @@ open class MainActivity : FlutterActivity() {
                 !apk.isFile || !apk.name.endsWith(".apk", ignoreCase = true)
             ) {
                 result.error("invalid_update", "APK must be in the private updates cache", null)
+                return
+            }
+            if (companionBuild != null &&
+                !CompanionApkVerifier(packageManager).allows(apk, companionBuild, companionVersion)
+            ) {
+                result.error("untrusted_companion", null, null)
                 return
             }
             if (!canInstallApk()) {
