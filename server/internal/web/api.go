@@ -76,6 +76,46 @@ func (h *Handler) handleAPIRegistrationMode(w http.ResponseWriter, r *http.Reque
 	writeJSON(w, http.StatusOK, map[string]any{"mode": mode})
 }
 
+func (h *Handler) handleAPIChangePassword(w http.ResponseWriter, r *http.Request) {
+	user, _, ok := h.requireAuthJSON(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		CurrentPassword string `json:"current_password"`
+		NewPassword     string `json:"new_password"`
+	}
+	if err := decodeJSON(w, r, &body); err != nil {
+		writeMappedError(w, err)
+		return
+	}
+	if err := h.deps.Auth.ChangePassword(r.Context(), user.ID, body.CurrentPassword, body.NewPassword); err != nil {
+		writeMappedError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) handleAPIChangeEmail(w http.ResponseWriter, r *http.Request) {
+	user, _, ok := h.requireAuthJSON(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		CurrentPassword string `json:"current_password"`
+		Email           string `json:"email"`
+	}
+	if err := decodeJSON(w, r, &body); err != nil {
+		writeMappedError(w, err)
+		return
+	}
+	if err := h.deps.Auth.ChangeEmail(r.Context(), user.ID, body.CurrentPassword, body.Email); err != nil {
+		writeMappedError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (h *Handler) handleAPITOTPSetup(w http.ResponseWriter, r *http.Request) {
 	user, _, ok := h.requireAuthJSON(w, r)
 	if !ok {
@@ -135,6 +175,25 @@ func (h *Handler) handleAPITOTPDisable(w http.ResponseWriter, r *http.Request) {
 }
 
 // ==================== Sessions JSON API ====================
+
+func (h *Handler) handleAPIBindSessionDevice(w http.ResponseWriter, r *http.Request) {
+	user, sessionID, ok := h.requireAuthJSON(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		DeviceID string `json:"device_id"`
+	}
+	if err := decodeJSON(w, r, &body); err != nil {
+		writeMappedError(w, err)
+		return
+	}
+	if err := h.deps.Auth.BindSessionDevice(r.Context(), user.ID, sessionID, body.DeviceID); err != nil {
+		writeMappedError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
 
 func (h *Handler) handleAPIListSessions(w http.ResponseWriter, r *http.Request) {
 	user, sessionID, ok := h.requireAuthJSON(w, r)

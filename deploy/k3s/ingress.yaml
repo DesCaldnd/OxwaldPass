@@ -3,6 +3,8 @@ kind: Ingress
 metadata:
   name: oxwaldpass
   annotations:
+    # Keep short exact paths ahead of the site's catch-all PathPrefix(`/`).
+    traefik.ingress.kubernetes.io/router.priority: '105'
     traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
     traefik.ingress.kubernetes.io/router.tls: 'true'
 spec:
@@ -85,6 +87,7 @@ kind: Ingress
 metadata:
   name: ntfy
   annotations:
+    traefik.ingress.kubernetes.io/router.priority: '105'
     traefik.ingress.kubernetes.io/router.entrypoints: web,websecure
     traefik.ingress.kubernetes.io/router.tls: 'true'
     traefik.ingress.kubernetes.io/router.middlewares: oxwaldpass-ntfy-root-health@kubernetescrd,oxwaldpass-ntfy-strip-prefix@kubernetescrd

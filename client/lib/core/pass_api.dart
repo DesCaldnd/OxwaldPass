@@ -35,6 +35,7 @@ class PassSession {
   final JsonObject user;
 
   String get userId => user['id'] as String? ?? '';
+  String get username => user['username'] as String? ?? '';
   String get displayName =>
       user['display_name'] as String? ?? user['username'] as String? ?? '';
   String get email => user['email'] as String? ?? '';
@@ -223,6 +224,9 @@ class PassApi {
     final changes = <String, Object?>{};
     if (fields['display_name'] case final String name) {
       changes['display_name'] = name;
+    }
+    if (fields['email'] case final String email) {
+      changes['email'] = email;
     }
     if (fields['totp_enabled'] case final bool enabled) {
       changes['totp_enabled'] = enabled;

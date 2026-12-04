@@ -5,6 +5,7 @@ import 'package:oxwald_design/oxwald_design.dart';
 import 'package:oxwald_proto/oxwald_proto.dart' as proto;
 import 'package:package_info_plus/package_info_plus.dart';
 
+import 'core/device_registration.dart';
 import 'core/pass_api.dart';
 import 'core/updates/release_updater.dart';
 import 'features/auth/auth_ingress.dart';
@@ -41,12 +42,31 @@ class _OxwaldPassAppState extends State<OxwaldPassApp> {
   bool _restoreFailed = false;
   ThemeMode _themeMode = ThemeMode.dark;
   String? _themeUser;
+  String? _deviceSession;
 
   @override
   void initState() {
     super.initState();
     _api.session.addListener(_syncTheme);
+    _api.session.addListener(_syncDevice);
     unawaited(_restore());
+  }
+
+  void _syncDevice() {
+    final sessionId = _api.session.value?.sessionId;
+    if (_deviceSession == sessionId) return;
+    _deviceSession = sessionId;
+    if (sessionId != null) unawaited(_registerDevice());
+  }
+
+  Future<void> _registerDevice() async {
+    try {
+      await DeviceRegistration.of(_api).ensureRegistered();
+    } on Exception {
+      // The Devices screen retries after an offline launch.
+    } on StateError {
+      // The session can end while registration is in progress.
+    }
   }
 
   void _syncTheme() {
@@ -98,6 +118,7 @@ class _OxwaldPassAppState extends State<OxwaldPassApp> {
   @override
   void dispose() {
     _api.session.removeListener(_syncTheme);
+    _api.session.removeListener(_syncDevice);
     _updater.close();
     _api.close();
     super.dispose();

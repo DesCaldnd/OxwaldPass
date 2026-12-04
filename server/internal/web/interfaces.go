@@ -69,6 +69,7 @@ var (
 	ErrRegistrationClosed = errors.New("registration closed")
 	ErrTOTPRequired       = errors.New("totp required")
 	ErrInvalidTOTP        = errors.New("invalid totp code")
+	ErrInvalidPassword    = errors.New("incorrect current password")
 	ErrInvalidInvite      = errors.New("invalid or expired invite")
 	ErrDeviceCodeInvalid  = errors.New("invalid device code")
 	ErrDeviceCodeExpired  = errors.New("device code expired")
@@ -318,12 +319,15 @@ type AuthBackend interface {
 	Login(ctx context.Context, req LoginRequest) (*TokenPair, error)
 	Register(ctx context.Context, req RegisterRequest) (*RegisterResult, error)
 	GetRegistrationMode(ctx context.Context) (RegistrationMode, error)
+	ChangePassword(ctx context.Context, userID, currentPassword, newPassword string) error
+	ChangeEmail(ctx context.Context, userID, currentPassword, email string) error
 
 	SetupTOTP(ctx context.Context, userID string) (*TOTPSetupResult, error)
 	VerifyTOTP(ctx context.Context, userID, code string) error
 	DisableTOTP(ctx context.Context, userID, code string) error
 
 	ListSessions(ctx context.Context, userID, currentSessionID string) ([]SessionInfo, error)
+	BindSessionDevice(ctx context.Context, userID, sessionID, deviceID string) error
 	RevokeSession(ctx context.Context, userID, sessionID string) error
 	RevokeAllSessions(ctx context.Context, userID, exceptSessionID string) error
 

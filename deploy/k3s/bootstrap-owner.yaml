@@ -21,6 +21,28 @@ spec:
         runAsGroup: 65532
         seccompProfile:
           type: RuntimeDefault
+      initContainers:
+        # A new pod can start before the PostgreSQL NetworkPolicy admits it.
+        - name: wait-for-postgres
+          image: postgres:17-alpine
+          command: [sh, -ec]
+          args:
+            - |
+              until pg_isready -h postgres -p 5432 -U oxwaldpass -d oxwaldpass -t 2; do
+                sleep 2
+              done
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
       containers:
         - name: bootstrap-owner
           image: ghcr.io/descaldnd/oxwaldpass:0.1.0

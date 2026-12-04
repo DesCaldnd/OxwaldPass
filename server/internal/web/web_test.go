@@ -239,6 +239,18 @@ func (f *fakeBackend) GetRegistrationMode(_ context.Context) (RegistrationMode, 
 	return f.regMode, nil
 }
 
+func (f *fakeBackend) ChangePassword(context.Context, string, string, string) error {
+	return nil
+}
+
+func (f *fakeBackend) ChangeEmail(context.Context, string, string, string) error {
+	return nil
+}
+
+func (f *fakeBackend) BindSessionDevice(context.Context, string, string, string) error {
+	return nil
+}
+
 func (f *fakeBackend) SetupTOTP(_ context.Context, userID string) (*TOTPSetupResult, error) {
 	return &TOTPSetupResult{
 		Secret:      "JBSWY3DPEHPK3PXP",

@@ -3,6 +3,7 @@ import 'package:oxwald_design/oxwald_design.dart';
 import 'package:oxwald_proto/oxwald_proto.dart' as proto;
 
 import '../../core/pass_api.dart';
+import 'account_settings_dialog.dart';
 import 'groups_panel.dart';
 import 'totp_panel.dart';
 import 'vault_panel.dart';
@@ -87,6 +88,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
     await _update(proto.UpdateMyProfileRequest(displayName: value));
   }
 
+  Future<void> _editEmail(String current) async {
+    final email = await OxwaldAdaptiveModal.show<String>(
+      context: context,
+      title: 'Изменить email',
+      builder: (_) =>
+          AccountSettingsDialog(api: widget.api, currentEmail: current),
+    );
+    if (email == null || !mounted) return;
+    setState(() => _profile = _loadProfile());
+    await widget.api.updateLocalProfile({'email': email});
+  }
+
+  Future<void> _changePassword() async {
+    final result = await OxwaldAdaptiveModal.show<String>(
+      context: context,
+      title: 'Сменить пароль',
+      builder: (_) => AccountSettingsDialog(api: widget.api),
+    );
+    if (result != null && mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Пароль изменён.')));
+    }
+  }
+
   Future<void> _editAppearance(proto.UserThemePreferences saved) async {
     final theme = await OxwaldAdaptiveModal.show<proto.ThemeMode>(
       context: context,
@@ -141,16 +167,35 @@ class _ProfileScreenState extends State<ProfileScreen> {
           final name = profile?.displayName ?? widget.session.displayName;
           final email = profile?.email ?? widget.session.email;
           return OxwaldGroupedList(
-            header: 'Профиль',
+            header: 'Личные данные',
             children: [
               OxwaldListTile(
-                title: name,
-                subtitle: email,
+                title: 'Отображаемое имя',
+                subtitle: name,
                 leading: const OxwaldIconTile(
                   icon: Icons.person_outline_rounded,
                 ),
                 showChevron: true,
                 onTap: _saving ? null : () => _editName(name),
+              ),
+              OxwaldListTile(
+                title: 'Логин',
+                subtitle: widget.session.username,
+                leading: const OxwaldIconTile(
+                  icon: Icons.alternate_email_rounded,
+                ),
+              ),
+              OxwaldListTile(
+                title: 'Email',
+                subtitle: email,
+                value: profile == null
+                    ? null
+                    : profile.emailVerified
+                    ? 'Подтверждён'
+                    : 'Не подтверждён',
+                leading: const OxwaldIconTile(icon: Icons.mail_outline_rounded),
+                showChevron: true,
+                onTap: _saving ? null : () => _editEmail(email),
               ),
               if (snapshot.hasError)
                 OxwaldListTile(
@@ -173,6 +218,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
       const SizedBox(height: OxwaldSpacing.s16),
       GroupsPanel(api: widget.api, userId: widget.session.userId),
+      const SizedBox(height: OxwaldSpacing.s16),
+      OxwaldGroupedList(
+        header: 'Безопасность',
+        children: [
+          OxwaldListTile(
+            title: 'Сменить пароль',
+            leading: const OxwaldIconTile(icon: Icons.lock_outline_rounded),
+            showChevron: true,
+            onTap: _changePassword,
+          ),
+        ],
+      ),
       const SizedBox(height: OxwaldSpacing.s16),
       TotpPanel(
         api: widget.api,

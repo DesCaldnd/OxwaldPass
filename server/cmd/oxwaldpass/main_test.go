@@ -378,6 +378,15 @@ func (*stubWebBackend) Register(context.Context, web.RegisterRequest) (*web.Regi
 func (*stubWebBackend) GetRegistrationMode(context.Context) (web.RegistrationMode, error) {
 	return web.ModeInviteOnly, nil
 }
+func (*stubWebBackend) ChangePassword(context.Context, string, string, string) error {
+	return nil
+}
+func (*stubWebBackend) ChangeEmail(context.Context, string, string, string) error {
+	return nil
+}
+func (*stubWebBackend) BindSessionDevice(context.Context, string, string, string) error {
+	return nil
+}
 func (*stubWebBackend) SetupTOTP(context.Context, string) (*web.TOTPSetupResult, error) {
 	return nil, web.ErrNotFound
 }

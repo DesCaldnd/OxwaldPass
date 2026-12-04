@@ -85,6 +85,8 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /pass/api/v1/auth/login", h.handleAPILogin)
 	mux.HandleFunc("POST /pass/api/v1/auth/register", h.handleAPIRegister)
 	mux.HandleFunc("GET /pass/api/v1/auth/registration-mode", h.handleAPIRegistrationMode)
+	mux.HandleFunc("PUT /pass/api/v1/auth/password", h.handleAPIChangePassword)
+	mux.HandleFunc("PUT /pass/api/v1/profile/email", h.handleAPIChangeEmail)
 	mux.HandleFunc("POST /pass/api/v1/auth/totp/setup", h.handleAPITOTPSetup)
 	mux.HandleFunc("POST /pass/api/v1/auth/totp/verify", h.handleAPITOTPVerify)
 	mux.HandleFunc("DELETE /pass/api/v1/auth/totp", h.handleAPITOTPDisable)
@@ -101,6 +103,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 
 	// Sessions JSON API
 	mux.HandleFunc("GET /pass/api/v1/sessions", h.handleAPIListSessions)
+	mux.HandleFunc("PUT /pass/api/v1/sessions/current/device", h.handleAPIBindSessionDevice)
 	mux.HandleFunc("DELETE /pass/api/v1/sessions/{id}", h.handleAPIRevokeSession)
 	mux.HandleFunc("POST /pass/api/v1/sessions/revoke-all", h.handleAPIRevokeAllSessions)
 	if h.deps.VaultUsage != nil {
@@ -271,6 +274,8 @@ func writeMappedError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusUnauthorized, "totp_required", err.Error())
 	case errors.Is(err, ErrInvalidTOTP):
 		writeError(w, http.StatusUnauthorized, "invalid_totp", err.Error())
+	case errors.Is(err, ErrInvalidPassword):
+		writeError(w, http.StatusForbidden, "invalid_password", err.Error())
 	case errors.Is(err, ErrForbidden):
 		writeError(w, http.StatusForbidden, "forbidden", err.Error())
 	case errors.Is(err, ErrUnavailable):
