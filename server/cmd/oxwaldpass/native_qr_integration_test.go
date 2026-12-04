@@ -20,7 +20,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func TestNativeQRPostgres(t *testing.T) {
+func openTestPostgres(t *testing.T, schemaPrefix string) *pgxpool.Pool {
+	t.Helper()
 	dsn := os.Getenv("OXWALD_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("OXWALD_TEST_DATABASE_URL is unset")
@@ -30,17 +31,17 @@ func TestNativeQRPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer admin.Close()
-	schema := "qr_test_" + uuid.NewString()
+	t.Cleanup(admin.Close)
+	schema := schemaPrefix + uuid.NewString()
 	sanitized := pgx.Identifier{schema}.Sanitize()
 	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+sanitized); err != nil {
 		t.Fatal(err)
 	}
-	defer func() {
+	t.Cleanup(func() {
 		if _, err := admin.Exec(context.Background(), "DROP SCHEMA "+sanitized+" CASCADE"); err != nil {
 			t.Errorf("drop test schema: %v", err)
 		}
-	}()
+	})
 	poolCfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		t.Fatal(err)
@@ -50,10 +51,16 @@ func TestNativeQRPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer pool.Close()
+	t.Cleanup(pool.Close)
 	if err := db.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
+	return pool
+}
+
+func TestNativeQRPostgres(t *testing.T) {
+	ctx := t.Context()
+	pool := openTestPostgres(t, "qr_test_")
 	cfg, err := config.LoadFrom(func(string) (string, bool) { return "", false })
 	if err != nil {
 		t.Fatal(err)

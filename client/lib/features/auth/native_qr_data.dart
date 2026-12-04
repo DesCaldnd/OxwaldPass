@@ -1,12 +1,8 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:oxwald_auth/oxwald_auth.dart' as auth;
-import 'package:oxwald_proto/oxwald_proto.dart' as proto;
-
+import '../../core/device_registration.dart';
 import '../../core/pass_api.dart';
 
 class NativeQrScan {
@@ -88,7 +84,10 @@ class NativeQrClient {
       'POST',
       'auth/qr/start',
       authenticated: false,
-      body: {'challenge': challenge, 'device_name': _platformName},
+      body: {
+        'challenge': challenge,
+        'device_name': DeviceRegistration.platformName,
+      },
     );
     return NativeQrRequest(
       NativeQrScan(data['id'] as String, data['scan_token'] as String),
@@ -128,15 +127,13 @@ class NativeQrClient {
   Future<bool> decide(NativeQrScan scan, int number, bool approve) async {
     final session = api.session.value;
     if (session == null) throw StateError('Sign-in is required.');
-    final namespace = 'ru.oxwald.pass.qr:${api.issuer}:${session.userId}';
-    const storage = _QrKeyStorage();
-    final keys = auth.DeviceKeyManager(storage: storage, keyPrefix: namespace);
-    final idKey = '$namespace.server-device-id';
-    final storedId = await storage.read(idKey);
-    final id = storedId ?? await _register(keys);
-    if (storedId == null) await storage.write(idKey, id);
-    final signature = await keys.sign(scan.approvalMessage(number, approve));
-    if (api.session.value?.userId != session.userId) {
+    final device = DeviceRegistration.of(api);
+    final id = await device.ensureRegistered();
+    final signature = await device.sign(
+      session.userId,
+      scan.approvalMessage(number, approve),
+    );
+    if (api.session.value?.sessionId != session.sessionId) {
       throw StateError('The signed-in account changed.');
     }
     final data = await api.request(
@@ -152,58 +149,7 @@ class NativeQrClient {
     );
     return data['state'] == 'approved';
   }
-
-  Future<String> _register(auth.DeviceKeyManager keys) async {
-    final client = proto.DevicesServiceClient(api.grpcChannel);
-    final platform = switch (Platform.operatingSystem) {
-      'android' => proto.DevicePlatform.DEVICE_PLATFORM_ANDROID,
-      'windows' => proto.DevicePlatform.DEVICE_PLATFORM_WINDOWS,
-      'linux' => proto.DevicePlatform.DEVICE_PLATFORM_LINUX,
-      _ => proto.DevicePlatform.DEVICE_PLATFORM_UNSPECIFIED,
-    };
-    final reply = await client.registerDevice(
-      proto.RegisterDeviceRequest(
-        name: _platformName,
-        platform: platform,
-        ed25519Pub: await keys.getPublicKeyBytes(),
-      ),
-      options: api.grpcOptions,
-    );
-    if (reply.device.deviceId.isEmpty) {
-      throw StateError('Device enrollment failed.');
-    }
-    return reply.device.deviceId;
-  }
-
-  String get _platformName => switch (Platform.operatingSystem) {
-    'android' => 'OxwaldPass для Android',
-    'windows' => 'OxwaldPass для Windows',
-    'linux' => 'OxwaldPass для Linux',
-    _ => 'OxwaldPass',
-  };
 }
 
 String _rawBase64(List<int> bytes) =>
     base64UrlEncode(bytes).replaceAll('=', '');
-
-class _QrKeyStorage implements auth.SecureStorage {
-  const _QrKeyStorage();
-
-  static const _storage = FlutterSecureStorage(
-    aOptions: AndroidOptions(encryptedSharedPreferences: true),
-  );
-
-  @override
-  Future<String?> read(String key) => _storage.read(key: key);
-
-  @override
-  Future<void> write(String key, String value) =>
-      _storage.write(key: key, value: value);
-
-  @override
-  Future<void> delete(String key) => _storage.delete(key: key);
-
-  @override
-  Future<void> deleteAll() =>
-      throw UnsupportedError('QR storage deletes keys by name.');
-}

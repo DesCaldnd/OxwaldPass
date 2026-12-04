@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:oxwald_design/oxwald_design.dart';
 import 'package:oxwald_proto/oxwald_proto.dart';
 
+import '../../core/device_registration.dart';
 import '../../core/pass_api.dart';
 
 class DeviceSession {
@@ -31,6 +32,7 @@ class DeviceSession {
 }
 
 abstract interface class DevicesData {
+  String? get currentDeviceId;
   Future<List<Device>> devices();
   Future<List<DeviceSession>> sessions();
   Future<void> revokeDevice(String id);
@@ -45,7 +47,11 @@ class PassDevicesData implements DevicesData {
   late final _devices = DevicesServiceClient(_api.grpcChannel);
 
   @override
+  String? get currentDeviceId => DeviceRegistration.of(_api).currentDeviceId;
+
+  @override
   Future<List<Device>> devices() async {
+    await DeviceRegistration.of(_api).ensureRegistered();
     final response = await _devices.listMyDevices(
       ListMyDevicesRequest(includeRevoked: true),
       options: _api.grpcOptions,
@@ -216,7 +222,11 @@ class _DevicesScreenState extends State<DevicesScreen> {
                 OxwaldListTile(
                   title: device.name,
                   subtitle: _platformName(device.platform),
-                  value: device.hasRevokedAt() ? 'Отозвано' : null,
+                  value: device.hasRevokedAt()
+                      ? 'Отозвано'
+                      : device.deviceId == widget.data.currentDeviceId
+                      ? 'Это устройство'
+                      : null,
                   leading: OxwaldIconTile(
                     icon:
                         device.platform ==

@@ -87,11 +87,41 @@ func (s *PGStore) Create(ctx context.Context, dev Device) (*Device, error) {
 		return nil, fmt.Errorf("devices: marshal lan_endpoints: %w", err)
 	}
 
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	// Serialize retries for the same key without changing existing device IDs.
+	if _, err := tx.Exec(ctx, `
+		SELECT pg_advisory_xact_lock(hashtextextended('device:' || ($1::uuid)::text || ':' || encode($2::bytea, 'hex'), 0))
+	`, dev.UserID, dev.Ed25519Pub); err != nil {
+		return nil, fmt.Errorf("devices: lock registration: %w", err)
+	}
+	existing, err := scanDevice(tx.QueryRow(ctx, `
+		SELECT id::text, user_id::text, name, platform, ed25519_pub, x25519_pub,
+		       capabilities, lan_endpoints_json, ntfy_topic, last_seen_at, revoked_at, created_at
+		FROM devices
+		WHERE user_id = $1 AND ed25519_pub = $2
+		ORDER BY (revoked_at IS NOT NULL), created_at, id
+		LIMIT 1
+	`, dev.UserID, dev.Ed25519Pub))
+	if err == nil {
+		if err := tx.Commit(ctx); err != nil {
+			return nil, err
+		}
+		return existing, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("devices: find registered key: %w", err)
+	}
+
 	const q = `
 		INSERT INTO devices (id, user_id, name, platform, ed25519_pub, x25519_pub, capabilities, lan_endpoints_json, ntfy_topic, last_seen_at, created_at)
 		VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11)
 	`
-	_, err = s.pool.Exec(ctx, q,
+	_, err = tx.Exec(ctx, q,
 		dev.ID,
 		dev.UserID,
 		dev.Name,
@@ -106,6 +136,9 @@ func (s *PGStore) Create(ctx context.Context, dev Device) (*Device, error) {
 	)
 	if err != nil {
 		return nil, fmt.Errorf("devices: insert device: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
 	}
 
 	cp := cloneDevice(dev)

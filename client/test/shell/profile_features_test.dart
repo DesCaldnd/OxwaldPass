@@ -63,6 +63,9 @@ class _AdminFixture implements AdminData {
 }
 
 class _DeviceFixture implements DevicesData {
+  @override
+  String? get currentDeviceId => device.deviceId;
+
   final active = <DeviceSession>[
     const DeviceSession(id: 'active', name: 'Это устройство', current: true),
     const DeviceSession(id: 'other', name: 'Другой экран', current: false),
