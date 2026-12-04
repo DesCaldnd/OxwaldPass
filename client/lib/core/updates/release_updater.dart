@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pub_semver/pub_semver.dart';
 
-enum UpdatePlatform { android, windows, unsupported }
+enum UpdatePlatform { android, windows, macos, unsupported }
 
 typedef UpdateRequest = Future<UpdateResponse> Function(Uri url);
 typedef UpdateProgress = void Function(double fraction);
@@ -47,6 +47,7 @@ class AvailableUpdate {
 
   String get assetName => _installer.name;
   int get downloadBytes => _installer.size;
+  bool get isDiskImage => _platform == UpdatePlatform.macos;
 }
 
 class ReleaseUpdater {
@@ -66,6 +67,7 @@ class ReleaseUpdater {
     final platform = switch (Platform.operatingSystem) {
       'android' => UpdatePlatform.android,
       'windows' => UpdatePlatform.windows,
+      'macos' => UpdatePlatform.macos,
       _ => UpdatePlatform.unsupported,
     };
     final client = HttpClient()..connectionTimeout = _timeout;
@@ -131,11 +133,15 @@ class ReleaseUpdater {
       throw const UpdateException('В релизе отсутствуют файлы обновления.');
     }
 
-    final extension = _platform == UpdatePlatform.android ? '.apk' : '.exe';
     final installer = _findAsset(
       assets,
       tag,
-      (name) => name.toLowerCase().endsWith(extension),
+      (name) => switch (_platform) {
+        UpdatePlatform.android => name.toLowerCase().endsWith('.apk'),
+        UpdatePlatform.windows => name.toLowerCase().endsWith('.exe'),
+        UpdatePlatform.macos => name == 'OxwaldPass-macos.dmg',
+        UpdatePlatform.unsupported => false,
+      },
     );
     final checksums = _findAsset(assets, tag, (name) => name == 'SHA256SUMS');
     final notes = json['body'];
@@ -177,7 +183,7 @@ class ReleaseUpdater {
         temporaryDirectory.uri.resolve('updates/'),
       );
       await storage.create(recursive: true);
-      final pending = _platform == UpdatePlatform.android
+      final pending = _platform == UpdatePlatform.android || update.isDiskImage
           ? File.fromUri(
               storage.uri.resolve(
                 'verified-$expectedHash-${update.assetName}/${update.assetName}',
@@ -208,7 +214,7 @@ class ReleaseUpdater {
           );
         }
         if (pending != null) {
-          // Keep the verified APK if Android switches to Settings and suspends the app.
+          // Reuse the verified file after Android settings or when reopening the DMG.
           await pending.parent.create();
           file = cachedInstaller = await file.rename(pending.path);
         }
@@ -415,6 +421,16 @@ class ReleaseUpdater {
           workingDirectory: file.parent.path,
           mode: ProcessStartMode.detached,
         );
+      case UpdatePlatform.macos:
+        const channel = MethodChannel('ru.oxwald.pass/updates');
+        final opened = await channel.invokeMethod<bool>('openDiskImage', {
+          'path': file.path,
+        });
+        if (opened != true) {
+          throw const UpdateException(
+            'Не удалось открыть DMG. Скачайте его со страницы релиза на GitHub.',
+          );
+        }
       case UpdatePlatform.unsupported:
         throw const UpdateException('Обновление на этой платформе недоступно.');
     }

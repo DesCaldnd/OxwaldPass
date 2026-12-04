@@ -159,7 +159,7 @@ class _InstalledCard extends StatelessWidget {
         subtitle: switch (controller) {
           UpdateController(checking: true) => 'Проверяем GitHub Releases…',
           UpdateController(isSupported: false) =>
-            'Обновление из приложения доступно на Android и Windows.',
+            'Обновление из приложения доступно на Android, Windows и macOS.',
           UpdateController(error: null, installedVersion: final version?) =>
             'Установлена актуальная версия $version',
           _ =>
@@ -241,7 +241,11 @@ class _ReleaseCard extends StatelessWidget {
           const SizedBox(height: OxwaldSpacing.s8),
           TextButton(
             onPressed: () => _openRelease(context),
-            child: const Text('Описание релиза на GitHub'),
+            child: Text(
+              update.isDiskImage
+                  ? 'Скачать DMG вручную на GitHub'
+                  : 'Описание релиза на GitHub',
+            ),
           ),
           if (controller.installing) ...[
             Text(
@@ -258,7 +262,9 @@ class _ReleaseCard extends StatelessWidget {
             Semantics(
               liveRegion: true,
               child: Text(
-                'SHA-256 совпадает. Завершите установку в системном окне.',
+                update.isDiskImage
+                    ? 'SHA-256 совпадает. Закройте OxwaldPass и перетащите приложение из образа в «Программы».'
+                    : 'SHA-256 совпадает. Завершите установку в системном окне.',
                 style: context.oxText.bodyMedium.copyWith(
                   color: context.oxColors.okInk,
                 ),
@@ -272,9 +278,13 @@ class _ReleaseCard extends StatelessWidget {
           const SizedBox(height: OxwaldSpacing.s12),
           OxwaldButton(
             label: controller.installerOpened
-                ? 'Открыть установщик снова'
+                ? (update.isDiskImage
+                      ? 'Открыть DMG снова'
+                      : 'Открыть установщик снова')
                 : controller.awaitingInstallPermission
                 ? 'Продолжить установку'
+                : update.isDiskImage
+                ? 'Скачать и открыть DMG'
                 : 'Обновить',
             icon: Icons.download_rounded,
             isLoading: controller.installing,
