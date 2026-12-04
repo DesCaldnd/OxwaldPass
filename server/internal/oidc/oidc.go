@@ -242,6 +242,7 @@ type Store interface {
 // Config configures the OIDC Provider.
 type Config struct {
 	IssuerURL            string
+	ReleaseRevision      string
 	AccessTokenTTL       time.Duration
 	SessionSlidingWindow time.Duration
 	AuthCodeTTL          time.Duration
@@ -415,7 +416,10 @@ type discoveryDocument struct {
 	ScopesSupported                   []string `json:"scopes_supported"`
 }
 
-func (p *Provider) handleDiscovery(w http.ResponseWriter, _ *http.Request) {
+// ReleaseRevisionHeader identifies the server build serving public discovery.
+const ReleaseRevisionHeader = "X-OxwaldPass-Revision"
+
+func (p *Provider) handleDiscovery(w http.ResponseWriter, r *http.Request) {
 	iss := p.cfg.IssuerURL
 	doc := discoveryDocument{
 		Issuer:                            iss,
@@ -441,6 +445,9 @@ func (p *Provider) handleDiscovery(w http.ResponseWriter, _ *http.Request) {
 		},
 	}
 	w.Header().Set("Cache-Control", "public, max-age=300")
+	if r.Method == http.MethodGet && p.cfg.ReleaseRevision != "" {
+		w.Header().Set(ReleaseRevisionHeader, p.cfg.ReleaseRevision)
+	}
 	writeJSON(w, http.StatusOK, doc)
 }
 
