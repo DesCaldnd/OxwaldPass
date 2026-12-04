@@ -277,7 +277,11 @@ class _HubBrand extends StatelessWidget {
         icon: Icons.shield_outlined,
         size: OxwaldAppIconSize.sm,
       ),
-      if (showWordmark) Text('OxwaldPass', style: context.oxText.titleMedium),
+      if (showWordmark)
+        DefaultTextStyle(
+          style: context.oxText.titleMedium,
+          child: const Text('OxwaldPass'),
+        ),
     ],
   );
 }

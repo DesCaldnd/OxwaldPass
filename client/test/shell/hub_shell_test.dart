@@ -172,7 +172,15 @@ void main() {
           HubDestination.pulse: (_) => const Text('Данные Pulse'),
         },
       );
-      expect(find.text('OxwaldPass'), findsOneWidget);
+      final wordmark = find.text('OxwaldPass');
+      expect(wordmark, findsOneWidget);
+      final renderedWordmark = tester.widget<RichText>(
+        find.descendant(of: wordmark, matching: find.byType(RichText)),
+      );
+      expect(
+        renderedWordmark.text.style?.decoration,
+        anyOf(isNull, TextDecoration.none),
+      );
       await tester.tap(find.text('Pulse'));
       await tester.pumpAndSettle();
       expect(find.text('Данные Pulse'), findsOneWidget);
