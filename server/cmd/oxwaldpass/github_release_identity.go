@@ -61,7 +61,21 @@ type githubReleaseClaims struct {
 	JobWorkflowSHA string `json:"job_workflow_sha"`
 }
 
-func verifyIBookPublisher(ctx context.Context, keys *githubActionsKeys, raw string) (*githubReleaseClaims, error) {
+type githubPublisherPolicy struct {
+	audience, subject, alternateSubject      string
+	repository, repositoryID, owner, ownerID string
+	ref, environment, runner, workflow       string
+}
+
+var legacyIBookPublisherPolicy = githubPublisherPolicy{
+	audience: ibookPublisherAudience, subject: ibookPublisherSubject,
+	repository: ibookPublisherRepo, repositoryID: ibookPublisherRepoID,
+	owner: ibookPublisherOwner, ownerID: ibookPublisherOwnerID,
+	ref: ibookPublisherRef, environment: ibookPublisherEnv,
+	runner: "self-hosted", workflow: ibookPublisherWorkflow,
+}
+
+func verifyGitHubPublisher(ctx context.Context, keys *githubActionsKeys, raw string, policy githubPublisherPolicy) (*githubReleaseClaims, error) {
 	now := keys.now()
 	claims := new(githubReleaseClaims)
 	token, err := jwt.ParseWithClaims(raw, claims, func(token *jwt.Token) (any, error) {
@@ -76,7 +90,7 @@ func verifyIBookPublisher(ctx context.Context, keys *githubActionsKeys, raw stri
 		}
 		return keys.key(ctx, id)
 	}, jwt.WithValidMethods([]string{"RS256"}), jwt.WithIssuer(githubActionsIssuer),
-		jwt.WithAudience(ibookPublisherAudience), jwt.WithExpirationRequired(), jwt.WithIssuedAt(),
+		jwt.WithAudience(policy.audience), jwt.WithExpirationRequired(), jwt.WithIssuedAt(),
 		jwt.WithLeeway(githubClockSkew), jwt.WithStrictDecoding(), jwt.WithTimeFunc(func() time.Time { return now }))
 	if errors.Is(err, errGitHubUnavailable) {
 		return nil, errGitHubUnavailable
@@ -88,13 +102,14 @@ func verifyIBookPublisher(ctx context.Context, keys *githubActionsKeys, raw stri
 		!githubIDPattern.MatchString(claims.ID) || len(claims.Audience) != 1 {
 		return nil, errGitHubReleaseAuth
 	}
-	if claims.Subject != ibookPublisherSubject || claims.Repository != ibookPublisherRepo ||
-		claims.RepositoryID != ibookPublisherRepoID || claims.Owner != ibookPublisherOwner || claims.OwnerID != ibookPublisherOwnerID ||
-		claims.Actor != ibookPublisherOwner || claims.ActorID != ibookPublisherOwnerID ||
-		claims.Ref != ibookPublisherRef || claims.RefType != "branch" || claims.Environment != ibookPublisherEnv ||
-		claims.Runner != "self-hosted" || claims.Workflow != ibookPublisherWorkflow || !revisionPattern.MatchString(claims.SHA) ||
+	if (claims.Subject != policy.subject && (policy.alternateSubject == "" || claims.Subject != policy.alternateSubject)) ||
+		claims.Repository != policy.repository || claims.RepositoryID != policy.repositoryID ||
+		claims.Owner != policy.owner || claims.OwnerID != policy.ownerID ||
+		claims.Actor != policy.owner || claims.ActorID != policy.ownerID ||
+		claims.Ref != policy.ref || claims.RefType != "branch" || claims.Environment != policy.environment ||
+		claims.Runner != policy.runner || claims.Workflow != policy.workflow || !revisionPattern.MatchString(claims.SHA) ||
 		(claims.WorkflowSHA != "" && claims.WorkflowSHA != claims.SHA) ||
-		(claims.JobWorkflow != "" && claims.JobWorkflow != ibookPublisherWorkflow) ||
+		(claims.JobWorkflow != "" && claims.JobWorkflow != policy.workflow) ||
 		(claims.JobWorkflowSHA != "" && claims.JobWorkflowSHA != claims.SHA) ||
 		(claims.Event != "push" && claims.Event != "workflow_dispatch") {
 		return nil, errGitHubReleaseScope

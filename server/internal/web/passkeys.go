@@ -175,6 +175,11 @@ func (h *Handler) handlePasskeyRevoke(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+type AndroidCredentialLink struct {
+	PackageName string
+	Fingerprint string
+}
+
 func (h *Handler) handleDigitalAssetLinks(w http.ResponseWriter, r *http.Request) {
 	const (
 		shareCredentials = "delegate_permission/common.get_login_creds"
@@ -188,6 +193,13 @@ func (h *Handler) handleDigitalAssetLinks(w http.ResponseWriter, r *http.Request
 	if backend, ok := h.deps.Auth.(interface{ IBookPasskeyFingerprint() string }); ok && backend.IBookPasskeyFingerprint() != "" {
 		links = append(links, androidAssetLink("ru.oxwald.oxwaldibook", backend.IBookPasskeyFingerprint(),
 			shareCredentials, handleURLs))
+	}
+	if backend, ok := h.deps.Auth.(interface {
+		NativeAndroidCredentialLinks() []AndroidCredentialLink
+	}); ok {
+		for _, app := range backend.NativeAndroidCredentialLinks() {
+			links = append(links, androidAssetLink(app.PackageName, app.Fingerprint, shareCredentials))
+		}
 	}
 	if len(links) == 0 {
 		http.NotFound(w, r)

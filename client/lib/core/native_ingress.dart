@@ -122,6 +122,12 @@ class NativeIngress {
         parsed.add(const NativeOpenUpdates());
       } else if (type == 'releasePushChanged') {
         parsed.add(const NativeReleasePushChanged());
+      } else if (type == 'macSso') {
+        final request = NativeSso.parse(
+          event,
+          redirectUri: 'oxwald-sso://desktop',
+        );
+        if (request?.clientId == 'oxwald.buffer') parsed.add(request!);
       } else if (type == 'sso') {
         final id = event['id'];
         final NativeSso? request;

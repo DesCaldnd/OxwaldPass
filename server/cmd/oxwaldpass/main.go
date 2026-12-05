@@ -293,6 +293,16 @@ func runServe(ctx context.Context) error {
 	ecosystemv1.RegisterActionServiceServer(grpcServer, actionSvc)
 
 	httpMux := buildHTTPMux(oidcProvider, webHandler, adapter.HandleAuthorize)
+	httpMux.HandleFunc("POST "+nativeDeviceBindPath, adapter.serveNativeDeviceBinding)
+	publishers, err := parseConfiguredGitHubPublishers(cfg.GitHubReleasePublishersJSON, cfg.IssuerURL)
+	if err != nil {
+		return err
+	}
+	for _, target := range publishers {
+		publisher := newIBookGitHubPublisher(pool, appsSvc.PublishConfiguredGitHubRelease)
+		publisher.target = &target
+		publisher.register(httpMux)
+	}
 	if cfg.IssuerURL == publicIssuer {
 		newIBookGitHubPublisher(pool, appsSvc.PublishIBookGitHubRelease).register(httpMux)
 	}

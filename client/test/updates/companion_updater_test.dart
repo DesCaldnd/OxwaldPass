@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:cryptography/cryptography.dart' as cryptography;
 import 'package:fixnum/fixnum.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -163,6 +164,68 @@ void main() {
       );
       expect(downloads, 1);
       expect(launches, 0);
+    },
+  );
+
+  test(
+    'Buffer verifies an embedded Ed25519 signature and the Windows asset',
+    () async {
+      final algorithm = cryptography.Ed25519();
+      final signing = await algorithm.newKeyPair();
+      final public = await signing.extractPublicKey();
+      release
+        ..appId = bufferAppId
+        ..platform = DevicePlatform.DEVICE_PLATFORM_WINDOWS
+        ..downloadUrl =
+            'https://github.com/DesCaldnd/OxwaldBuffer/releases/download/v1.2.1/OxwaldBuffer-windows-x64.exe'
+        ..signatureEd25519 = (await algorithm.sign(
+          expectedDigest,
+          keyPair: signing,
+        )).bytes;
+      final service = CompanionUpdater(
+        appId: bufferAppId,
+        name: 'OxwaldBuffer',
+        platform: DevicePlatform.DEVICE_PLATFORM_WINDOWS,
+        asset: 'OxwaldBuffer-windows-x64.exe',
+        repository: 'DesCaldnd/OxwaldBuffer',
+        detachedRsa: false,
+        verifySignature: (digest, signature) => algorithm.verify(
+          digest,
+          signature: cryptography.Signature(signature, publicKey: public),
+        ),
+        sessionId: () => session,
+        installedBuild: () async => installedBuild,
+        check: (request) async {
+          expect(request.installed.single.appId, bufferAppId);
+          expect(
+            request.installed.single.platform,
+            DevicePlatform.DEVICE_PLATFORM_WINDOWS,
+          );
+          return CheckUpdatesResponse(availableUpdates: [release]);
+        },
+        download: (uri) async {
+          downloads++;
+          expect(uri.toString(), release.downloadUrl);
+          return UpdateResponse(HttpStatus.ok, Stream.value(payload));
+        },
+        temporaryDirectory: () async => cache,
+        launchInstaller: (file, build, version) async {
+          launches++;
+          expect(file.uri.pathSegments.last, 'OxwaldBuffer-windows-x64.exe');
+          expect(await file.readAsBytes(), payload);
+        },
+      );
+      final candidate = (await service.checkForUpdate())!;
+      expect(downloads, 0);
+      await service.install(candidate);
+      expect(launches, 1);
+
+      release.signatureEd25519 = List.filled(64, 0);
+      await expectLater(
+        service.checkForUpdate(),
+        throwsA(isA<UpdateException>()),
+      );
+      expect(downloads, 1);
     },
   );
 }

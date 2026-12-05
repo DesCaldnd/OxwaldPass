@@ -40,6 +40,7 @@ class HubShell extends StatefulWidget {
     this.screens = const {},
     this.updatesRequest = 0,
     this.companionUpdater,
+    this.bufferUpdater,
     this.feedBuilder,
     this.profileBuilder,
     this.onApproveSignIn,
@@ -54,6 +55,7 @@ class HubShell extends StatefulWidget {
   final Future<void> Function() onLogout;
   final Map<HubDestination, WidgetBuilder> screens;
   final CompanionUpdater? companionUpdater;
+  final CompanionUpdater? bufferUpdater;
   final Widget Function(BuildContext, VoidCallback openUpdates)? feedBuilder;
   final Widget Function(
     BuildContext,
@@ -193,13 +195,16 @@ class _HubShellState extends State<HubShell> {
                 refreshRequest: widget.updatesRequest,
                 controller: _updates,
                 companion: widget.companionUpdater,
+                buffer: widget.bufferUpdater,
               )
             : switch (selected) {
                 HubDestination.home => HubHome(
                   catalog: widget.catalog,
-                  openCompanionUpdates: widget.companionUpdater == null
-                      ? null
-                      : _openUpdates,
+                  openCompanionUpdates: _openUpdates,
+                  companionAppIds: {
+                    if (widget.companionUpdater != null) ibookAppId,
+                    if (widget.bufferUpdater != null) bufferAppId,
+                  },
                   updateBanner: ListenableBuilder(
                     listenable: _updates,
                     builder: (context, _) {

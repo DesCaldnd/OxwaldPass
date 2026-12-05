@@ -11,12 +11,14 @@ class HubHome extends StatefulWidget {
     required this.catalog,
     this.updateBanner,
     this.openCompanionUpdates,
+    this.companionAppIds = const {ibookAppId},
     this.quickActions = const [],
   });
 
   final HubCatalog catalog;
   final Widget? updateBanner;
   final VoidCallback? openCompanionUpdates;
+  final Set<String> companionAppIds;
   final List<Widget> quickActions;
 
   @override
@@ -234,7 +236,10 @@ class _HubHomeState extends State<HubHome> with WidgetsBindingObserver {
                             ? () => _launch(
                                 () => widget.catalog.openApp(app.manifest),
                               )
-                            : app.supported && app.manifest.appId == ibookAppId
+                            : app.supported &&
+                                  widget.companionAppIds.contains(
+                                    app.manifest.appId,
+                                  )
                             ? widget.openCompanionUpdates
                             : null,
                       ),

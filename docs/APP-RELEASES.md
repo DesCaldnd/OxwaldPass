@@ -58,3 +58,113 @@ URL, а его build number выше установленного. При это
 получают её через существующий поток Ленты, а клиенты после переподключения
 читают сохранённую запись. В уведомлении нет внешней ссылки на APK или
 команды установки. Установка выполняется через Центр обновлений.
+
+
+## Настройка OxwaldBuffer
+
+В каталоге OxwaldPass зарегистрируйте публичное приложение с ID
+`oxwald.buffer`, уровнем `ECOSYSTEM` и платформами Android, Windows, Linux и
+macOS. Для установленного приложения OxwaldPass зарегистрируйте адреса
+`oxwald-sso://android` и `oxwald-sso://desktop`. Включите только области
+доступа из манифеста Buffer. Нативный вход требует `openid`, `profile`,
+`email`, а привязка устройства — `devices:write`.
+
+В ConfigMap `oxwaldpass-webauthn` задайте ключ
+`NATIVE_DEVICE_LOGIN_APPS_JSON`. Пустой объект для приложения разрешает
+пароль и TOTP. Для ключей доступа Android укажите точный пакет и SHA-256
+сертификата подписанного релиза. Например:
+
+```json
+{
+  "oxwald.buffer": {
+    "android_package": "ru.oxwald.buffer",
+    "android_cert_sha256": "66a3c263bc295c3194204e1917f9c8c25b22580fa791e97932d190f248cee87e"
+  }
+}
+```
+
+Нативный вход использует обычный Device Flow. Для ключа доступа на компьютере
+Buffer открывает `/pass/device/passkey?user_code=…`. Страница требует ключ
+доступа и переводит пользователя к подтверждению запроса устройства. Клиент
+опрашивает исходный device grant, сохраняя значение `device_code` внутри
+приложения. На Android окно Credential Manager открывается из Buffer.
+
+При входе по QR пользователь сканирует стандартную ссылку Device Flow в
+OxwaldPass. Приложение показывает аккаунт, запрашиваемое приложение и код
+с экрана Buffer. Подтверждение подписывается ключом зарегистрированного
+устройства OxwaldPass. OAuth-сеанс Buffer привязывается к устройству Buffer.
+
+После выдачи токена Buffer
+регистрирует ключи устройства Ed25519 и X25519 в каталоге и отправляет
+`POST /pass/api/v1/auth/device/bind` с этим access token в заголовке
+`Authorization: Bearer`. Тело содержит `device_id` в канонической записи UUID
+и `signature` в base64url без заполнения. Клиент подписывает Ed25519 байты
+UTF-8 `oxwald-device-binding-v1\n<SID>\n<APP_ID>\n<DEVICE_ID>` без последнего
+перевода строки. Сервер проверяет активную сессию, зарегистрированное
+устройство аккаунта и подпись, затем возвращает HTTP 204. Повтор с тем же
+устройством разрешён. Обновите OAuth-токен обычным `grant_type=refresh_token`,
+чтобы получить проверяемый claim `did`.
+
+В ConfigMap `oxwaldpass-app-releases` добавьте ключ
+`GITHUB_RELEASE_PUBLISHERS_JSON`:
+
+```json
+{
+  "oxwald.buffer": {
+    "repository": "DesCaldnd/OxwaldBuffer",
+    "repository_id": "1390430831",
+    "owner_id": "77827817",
+    "branch": "main",
+    "environment": "pass-release",
+    "workflow": ".github/workflows/release.yml",
+    "runner": "github-hosted",
+    "assets": {
+      "ANDROID": "OxwaldBuffer-android.apk",
+      "WINDOWS": "OxwaldBuffer-windows-x64.exe",
+      "LINUX": "OxwaldBuffer-linux-x64.tar.gz",
+      "MACOS": "OxwaldBuffer-macos-arm64.zip"
+    }
+  }
+}
+```
+
+Добавьте запись `oxwald.buffer` в существующий JSON
+`APP_RELEASE_TRUST_JSON`, сохранив записи остальных приложений:
+
+```json
+{
+  "oxwald.buffer": {
+    "ANDROID": {
+      "ed25519_public_key": "flvJmcxn6OPwqae0IEuZ09RVJdJ2Srihfa+EahQNO8M=",
+      "download_url": "https://github.com/DesCaldnd/OxwaldBuffer/releases/download/v{version}/OxwaldBuffer-android.apk"
+    },
+    "WINDOWS": {
+      "ed25519_public_key": "flvJmcxn6OPwqae0IEuZ09RVJdJ2Srihfa+EahQNO8M=",
+      "download_url": "https://github.com/DesCaldnd/OxwaldBuffer/releases/download/v{version}/OxwaldBuffer-windows-x64.exe"
+    },
+    "LINUX": {
+      "ed25519_public_key": "flvJmcxn6OPwqae0IEuZ09RVJdJ2Srihfa+EahQNO8M=",
+      "download_url": "https://github.com/DesCaldnd/OxwaldBuffer/releases/download/v{version}/OxwaldBuffer-linux-x64.tar.gz"
+    },
+    "MACOS": {
+      "ed25519_public_key": "flvJmcxn6OPwqae0IEuZ09RVJdJ2Srihfa+EahQNO8M=",
+      "download_url": "https://github.com/DesCaldnd/OxwaldBuffer/releases/download/v{version}/OxwaldBuffer-macos-arm64.zip"
+    }
+  }
+}
+```
+
+Задание `Release` получает GitHub Actions OIDC JWT с аудиторией
+`https://oxwald.ru/pass/releases/oxwald.buffer`. Проверка доступа выполняется
+запросом `POST /pass/releases/oxwald.buffer/verify` с JSON-полем `sourceSha`.
+Публикация отправляет тот же `sourceSha` в
+`POST /pass/releases/oxwald.buffer` вместе с полями `version`, `buildNumber`,
+`platform`, `downloadUrl`, `sha256`, `signatureEd25519` и `changelog`.
+Подпись передаётся в standard base64, SHA-256 в нижнем регистре hex. GitHub
+должен вернуть digest опубликованного файла и SHA коммита, на который
+указывает соответствующий тег. Проверка повторного запроса связывает
+идентификатор утверждения с конкретной платформой и телом запроса.
+
+Центр обновлений проверяет подпись Ed25519 и SHA-256 каждого пакета. В Android
+и Windows он открывает системный установщик. В Linux открывается архив, в
+macOS Finder выделяет проверенный архив для распаковки.

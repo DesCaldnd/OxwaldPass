@@ -331,15 +331,37 @@ func (s *Service) PublishIBookGitHubRelease(ctx context.Context, rel *idv1.AppRe
 	if source.rsaKey == nil || source.downloadURL != ibookReleaseURL {
 		return nil, status.Error(codes.FailedPrecondition, "OxwaldIBook Android release trust is not configured")
 	}
-	record, appName, err := s.prepareTrustedRelease(ctx, rel, "", ibookReleaseAppID)
-	if err != nil {
-		return nil, err
-	}
-	created, err := s.commitRelease(ctx, record, appName, nil)
+	created, err := s.commitExternalRelease(ctx, rel, ibookReleaseAppID)
 	if err != nil {
 		return nil, err
 	}
 	return releaseToProto(created), nil
+}
+
+// PublishConfiguredGitHubRelease accepts an Ed25519 artifact checked by the
+// protected GitHub release endpoint, then applies catalog and release trust.
+func (s *Service) PublishConfiguredGitHubRelease(ctx context.Context, rel *idv1.AppRelease) (*idv1.AppRelease, error) {
+	appID := rel.GetAppId()
+	if appID == ibookReleaseAppID || !appIDRegexp.MatchString(appID) {
+		return nil, status.Error(codes.InvalidArgument, "invalid configured release app")
+	}
+	source := s.releaseTrust[releaseTarget{appID, rel.GetPlatform()}]
+	if len(source.ed25519Key) == 0 {
+		return nil, status.Error(codes.FailedPrecondition, "configured GitHub release trust is missing")
+	}
+	record, err := s.commitExternalRelease(ctx, rel, appID)
+	if err != nil {
+		return nil, err
+	}
+	return releaseToProto(record), nil
+}
+
+func (s *Service) commitExternalRelease(ctx context.Context, rel *idv1.AppRelease, appID string) (*ReleaseRecord, error) {
+	record, appName, err := s.prepareTrustedRelease(ctx, rel, "", appID)
+	if err != nil {
+		return nil, err
+	}
+	return s.commitRelease(ctx, record, appName, nil)
 }
 
 func (s *Service) commitRelease(ctx context.Context, record ReleaseRecord, appName string, putArtifact func() error) (*ReleaseRecord, error) {

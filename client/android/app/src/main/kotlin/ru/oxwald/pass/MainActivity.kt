@@ -47,9 +47,14 @@ open class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "installApk" -> installApk(call.argument("path"), result)
                     "canInstallApk" -> result.success(canInstallApk())
-                    "companionBuildNumber" -> {
+                    "companionBuildNumber", "bufferBuildNumber" -> {
                         try {
-                            result.success(CompanionApkVerifier(packageManager).installedBuild())
+                            val verifier = if (call.method == "bufferBuildNumber") {
+                                CompanionApkVerifier.buffer(packageManager)
+                            } else {
+                                CompanionApkVerifier(packageManager)
+                            }
+                            result.success(verifier.installedBuild())
                         } catch (_: SecurityException) {
                             result.error("untrusted_companion", null, null)
                         }
@@ -61,10 +66,11 @@ open class MainActivity : FlutterActivity() {
                             call.argument<ByteArray>("signature")
                         )
                     )
-                    "installCompanionApk" -> installApk(
+                    "installCompanionApk", "installBufferApk" -> installApk(
                         call.argument("path"), result,
                         companionBuild = call.argument<Number>("build")?.toLong() ?: 0L,
-                        companionVersion = call.argument<String>("version") ?: ""
+                        companionVersion = call.argument<String>("version") ?: "",
+                        bufferCompanion = call.method == "installBufferApk"
                     )
                     else -> result.notImplemented()
                 }
@@ -193,7 +199,7 @@ open class MainActivity : FlutterActivity() {
 
     private fun installApk(
         path: String?, result: MethodChannel.Result,
-        companionBuild: Long? = null, companionVersion: String? = null
+        companionBuild: Long? = null, companionVersion: String? = null, bufferCompanion: Boolean = false
     ) {
         if (path == null) {
             result.error("invalid_update", "Missing APK path", null)
@@ -208,9 +214,12 @@ open class MainActivity : FlutterActivity() {
                 result.error("invalid_update", "APK must be in the private updates cache", null)
                 return
             }
-            if (companionBuild != null &&
-                !CompanionApkVerifier(packageManager).allows(apk, companionBuild, companionVersion)
-            ) {
+            val verifier = if (bufferCompanion) {
+                CompanionApkVerifier.buffer(packageManager)
+            } else {
+                CompanionApkVerifier(packageManager)
+            }
+            if (companionBuild != null && !verifier.allows(apk, companionBuild, companionVersion)) {
                 result.error("untrusted_companion", null, null)
                 return
             }
@@ -250,9 +259,14 @@ class SsoActivity : MainActivity() {
     private var requestCaller: String? = null
 
     private fun isTrustedCaller(caller: String): Boolean {
-        if (caller == CompanionApkVerifier.IBOOK_PACKAGE) {
+        val companion = when (caller) {
+            CompanionApkVerifier.IBOOK_PACKAGE -> CompanionApkVerifier(packageManager)
+            CompanionApkVerifier.BUFFER_PACKAGE -> CompanionApkVerifier.buffer(packageManager)
+            else -> null
+        }
+        if (companion != null) {
             return try {
-                CompanionApkVerifier(packageManager).installedBuild() > 0
+                companion.installedBuild() > 0
             } catch (_: SecurityException) {
                 false
             }
@@ -271,21 +285,25 @@ class SsoActivity : MainActivity() {
         val state = intent.getStringExtra("state")
         val challenge = intent.getStringExtra("code_challenge")
         val method = intent.getStringExtra("code_challenge_method") ?: "S256"
+        val nonce = intent.getStringExtra("nonce")
         val scopes = intent.getStringArrayListExtra("scopes")
             ?: intent.getStringExtra("scopes")?.split(" ")
             ?: emptyList()
         if (clientId.isNullOrBlank() || clientId.length > 255 ||
             state.isNullOrBlank() || state.length > 1024 ||
             challenge == null || !challenge.matches(Regex("[A-Za-z0-9_-]{43}")) ||
-            method != "S256" || scopes.size > 64 || scopes.any { it.length > 128 }
+            method != "S256" || nonce?.let { !BUFFER_STATE.matches(it) } == true || scopes.size > 64 || scopes.any { it.length > 128 }
         ) {
             finish()
             return null
         }
         val fromIBook = caller == CompanionApkVerifier.IBOOK_PACKAGE
-        if (fromIBook != (clientId == IBOOK_CLIENT) ||
-            fromIBook && (!IBOOK_STATE.matches(state) || scopes.size != IBOOK_SCOPES.size ||
-                scopes.toSet() != IBOOK_SCOPES)
+        val fromBuffer = caller == CompanionApkVerifier.BUFFER_PACKAGE
+        if (fromIBook != (clientId == IBOOK_CLIENT) || fromBuffer != (clientId == BUFFER_CLIENT) ||
+            fromIBook && (!IBOOK_STATE.matches(state) || scopes.size != LOGIN_SCOPES.size ||
+                scopes.toSet() != LOGIN_SCOPES) ||
+            fromBuffer && (!BUFFER_STATE.matches(state) || !scopes.containsAll(LOGIN_SCOPES) ||
+                scopes.distinct().size != scopes.size)
         ) {
             finish()
             return null
@@ -299,6 +317,7 @@ class SsoActivity : MainActivity() {
             "code_challenge_method" to method,
             "scopes" to scopes,
             "state" to state,
+            "nonce" to nonce,
             "redirect_uri" to "oxwald-sso://android",
         )
     }
@@ -327,6 +346,8 @@ class SsoActivity : MainActivity() {
     private companion object {
         const val IBOOK_CLIENT = "oxwald.ibook"
         val IBOOK_STATE = Regex("[A-Za-z0-9_-]{32}")
-        val IBOOK_SCOPES = setOf("openid", "profile", "email")
+        const val BUFFER_CLIENT = "oxwald.buffer"
+        val BUFFER_STATE = Regex("[A-Za-z0-9_-]{22,128}")
+        val LOGIN_SCOPES = setOf("openid", "profile", "email")
     }
 }

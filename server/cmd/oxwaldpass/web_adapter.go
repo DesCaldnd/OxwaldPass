@@ -62,6 +62,7 @@ type webAdapter struct {
 	ibookFingerprint     string
 	ibookPasskeyOrigin   string
 	ibookPasskeyDecoyKey [32]byte
+	nativeDeviceApps     map[string]nativeDeviceApp
 
 	consentMu sync.Mutex
 	consents  map[string]pendingConsent

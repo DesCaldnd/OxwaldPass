@@ -44,10 +44,12 @@ type Config struct {
 	HDDStorageDir string
 	RedisURL      string
 
-	SigningKeySeed        string
-	WebAuthnAndroidSHA256 string
-	WebAuthnIBookSHA256   string
-	AppReleaseTrustJSON   string
+	SigningKeySeed              string
+	WebAuthnAndroidSHA256       string
+	WebAuthnIBookSHA256         string
+	AppReleaseTrustJSON         string
+	NativeDeviceLoginAppsJSON   string
+	GitHubReleasePublishersJSON string
 
 	SessionSlidingDays  int
 	AccessTokenTTLMin   int
@@ -122,6 +124,12 @@ func LoadFrom(lookup func(string) (string, bool)) (Config, error) {
 	}
 	if v, ok := lookup("WEBAUTHN_IBOOK_ANDROID_SHA256"); ok {
 		cfg.WebAuthnIBookSHA256 = strings.TrimSpace(v)
+	}
+	if v, ok := lookup("GITHUB_RELEASE_PUBLISHERS_JSON"); ok {
+		cfg.GitHubReleasePublishersJSON = strings.TrimSpace(v)
+	}
+	if v, ok := lookup("NATIVE_DEVICE_LOGIN_APPS_JSON"); ok {
+		cfg.NativeDeviceLoginAppsJSON = strings.TrimSpace(v)
 	}
 	if v, ok := lookup("APP_RELEASE_TRUST_JSON"); ok {
 		cfg.AppReleaseTrustJSON = strings.TrimSpace(v)

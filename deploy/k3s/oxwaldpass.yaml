@@ -100,6 +100,18 @@ spec:
                   name: oxwaldpass-webauthn
                   key: WEBAUTHN_ANDROID_SHA256
                   optional: true
+            - name: NATIVE_DEVICE_LOGIN_APPS_JSON
+              valueFrom:
+                configMapKeyRef:
+                  name: oxwaldpass-webauthn
+                  key: NATIVE_DEVICE_LOGIN_APPS_JSON
+                  optional: true
+            - name: GITHUB_RELEASE_PUBLISHERS_JSON
+              valueFrom:
+                configMapKeyRef:
+                  name: oxwaldpass-app-releases
+                  key: GITHUB_RELEASE_PUBLISHERS_JSON
+                  optional: true
             - name: APP_RELEASE_TRUST_JSON
               valueFrom:
                 configMapKeyRef:

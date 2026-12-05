@@ -51,6 +51,21 @@ func (a *webAdapter) BeginNativeConsent(ctx context.Context, userID, sessionID s
 			return nil, fmt.Errorf("%w: Android OxwaldIBook consent requires openid, profile and email", web.ErrInvalidInput)
 		}
 	}
+	if _, configured := a.nativeDeviceApps[app.AppID]; configured && broker {
+		if app.ClientSecretHash != "" {
+			return nil, web.ErrForbidden
+		}
+		for _, required := range []string{"openid", "profile", "email"} {
+			if !slices.Contains(req.Scopes, required) {
+				return nil, fmt.Errorf("%w: native consent requires openid, profile and email", web.ErrInvalidInput)
+			}
+		}
+		for _, scope := range req.Scopes {
+			if !slices.Contains(app.AllowedScopes, scope) {
+				return nil, fmt.Errorf("%w: scope %q is unavailable", web.ErrInvalidInput, scope)
+			}
+		}
+	}
 	scopes := req.Scopes
 	if len(scopes) == 0 {
 		scopes = []string{"openid"}
