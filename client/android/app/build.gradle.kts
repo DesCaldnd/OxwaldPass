@@ -53,6 +53,17 @@ kotlin {
 
 dependencies {
     implementation("androidx.core:core:1.13.1")
+    implementation("org.unifiedpush.android:connector:3.3.5")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20250517")
+}
+
+// UnifiedPush and AndroidX Security use the JVM and Android variants of Tink.
+configurations.configureEach {
+    resolutionStrategy.dependencySubstitution {
+        substitute(module("com.google.crypto.tink:tink"))
+            .using(module("com.google.crypto.tink:tink-android:1.23.0"))
+    }
 }
 
 flutter {

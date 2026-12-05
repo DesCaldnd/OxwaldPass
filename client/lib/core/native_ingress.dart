@@ -7,6 +7,14 @@ sealed class NativeEvent {
   const NativeEvent();
 }
 
+class NativeOpenUpdates extends NativeEvent {
+  const NativeOpenUpdates();
+}
+
+class NativeReleasePushChanged extends NativeEvent {
+  const NativeReleasePushChanged();
+}
+
 class NativeLink extends NativeEvent {
   const NativeLink(this.uri);
 
@@ -110,7 +118,11 @@ class NativeIngress {
     for (final event in events ?? const []) {
       if (event is! Map<Object?, Object?>) continue;
       final type = event['type'];
-      if (type == 'sso') {
+      if (type == 'openUpdates') {
+        parsed.add(const NativeOpenUpdates());
+      } else if (type == 'releasePushChanged') {
+        parsed.add(const NativeReleasePushChanged());
+      } else if (type == 'sso') {
         final id = event['id'];
         final NativeSso? request;
         if (id is int) {

@@ -5,7 +5,6 @@ import 'package:oxwald_design/oxwald_design.dart';
 import 'package:oxwald_proto/oxwald_proto.dart' as proto;
 
 import '../../core/pass_api.dart';
-import '../../core/updates/companion_updater.dart';
 import 'feed_data.dart';
 import 'rule_editor.dart';
 
@@ -30,7 +29,7 @@ enum _FeedTab { notifications, rules }
 
 class _FeedScreenState extends State<FeedScreen> {
   static final _updateNoticeKey = RegExp(
-    r'^app-release:oxwald\.ibook:android:[0-9]+\.[0-9]+\.[0-9]+$',
+    r'^app-release:([a-zA-Z0-9][a-zA-Z0-9._-]{0,63}):android:[0-9]+\.[0-9]+\.[0-9]+$',
   );
   final _notifications = <String, proto.Notification>{};
   final _locallyRead = <String>{};
@@ -135,10 +134,9 @@ class _FeedScreenState extends State<FeedScreen> {
 
   bool _isUpdateNotice(proto.Notification notice) =>
       widget.openUpdates != null &&
-      notice.appId == ibookAppId &&
       notice.deepLink.isEmpty &&
       notice.actionButtons.isEmpty &&
-      _updateNoticeKey.hasMatch(notice.collapseKey);
+      _updateNoticeKey.firstMatch(notice.collapseKey)?.group(1) == notice.appId;
 
   Future<void> _execute(
     proto.Notification notice,

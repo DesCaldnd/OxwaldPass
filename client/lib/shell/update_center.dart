@@ -99,7 +99,14 @@ class UpdateController extends ChangeNotifier {
 }
 
 class UpdateCenter extends StatelessWidget {
-  const UpdateCenter({super.key, required this.controller, this.companion});
+  const UpdateCenter({
+    super.key,
+    required this.controller,
+    this.companion,
+    this.refreshRequest = 0,
+  });
+
+  final int refreshRequest;
 
   final UpdateController controller;
   final CompanionUpdater? companion;
@@ -144,7 +151,10 @@ class UpdateCenter extends StatelessWidget {
               ],
               if (companion case final updater?) ...[
                 const SizedBox(height: OxwaldSpacing.s16),
-                _CompanionUpdatePanel(updater: updater),
+                _CompanionUpdatePanel(
+                  updater: updater,
+                  refreshRequest: refreshRequest,
+                ),
               ],
             ],
           ),
@@ -155,7 +165,12 @@ class UpdateCenter extends StatelessWidget {
 }
 
 class _CompanionUpdatePanel extends StatefulWidget {
-  const _CompanionUpdatePanel({required this.updater});
+  const _CompanionUpdatePanel({
+    required this.updater,
+    required this.refreshRequest,
+  });
+
+  final int refreshRequest;
 
   final CompanionUpdater updater;
 
@@ -177,6 +192,12 @@ class _CompanionUpdatePanelState extends State<_CompanionUpdatePanel>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     unawaited(_check());
+  }
+
+  @override
+  void didUpdateWidget(covariant _CompanionUpdatePanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.refreshRequest != oldWidget.refreshRequest) unawaited(_check());
   }
 
   @override

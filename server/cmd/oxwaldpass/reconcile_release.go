@@ -44,6 +44,8 @@ type releaseImage struct {
 	Version  string `json:"version"`
 	Revision string `json:"revision"`
 	Digest   string `json:"digest"`
+
+	androidPublished bool
 }
 
 func runReconcileRelease(ctx context.Context, args []string) error {
@@ -141,6 +143,7 @@ func latestReleaseImage(ctx context.Context, client *http.Client) (*releaseImage
 			State  string `json:"state"`
 			URL    string `json:"browser_download_url"`
 			Digest string `json:"digest"`
+			Size   int64  `json:"size"`
 		} `json:"assets"`
 	}
 	if err := json.Unmarshal(data, &release); err != nil {
@@ -151,9 +154,13 @@ func latestReleaseImage(ctx context.Context, client *http.Client) (*releaseImage
 		return nil, errors.New("GitHub latest release is not a published stable version")
 	}
 	assetURL := releaseDownloads + "/" + release.Tag + "/" + releaseAssetName
-	var found bool
+	var found, androidPublished bool
 	var assetDigest string
 	for _, asset := range release.Assets {
+		if asset.Name == "OxwaldPass-android.apk" {
+			androidPublished = asset.State == "uploaded" && asset.Size > 0 &&
+				asset.URL == releaseDownloads+"/"+release.Tag+"/"+asset.Name
+		}
 		if asset.Name != releaseAssetName {
 			continue
 		}
@@ -184,6 +191,7 @@ func latestReleaseImage(ctx context.Context, client *http.Client) (*releaseImage
 	if strings.TrimSpace(string(data)) != image.Revision {
 		return nil, errors.New("server image metadata revision does not match the release tag")
 	}
+	image.androidPublished = androidPublished
 	return &image, nil
 }
 

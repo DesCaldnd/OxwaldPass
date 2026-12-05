@@ -201,17 +201,26 @@ Use `https://oxwald.ru/ntfy` as the subscriber endpoint. Traefik strips that
 prefix for topic APIs and uses the health endpoint at the bare URL. The
 backend URL uses the in-cluster Service and the publisher credentials. The
 publisher can write only. Anonymous users cannot publish or subscribe.
-Assign an ntfy subscriber account read-only access to its specific topic
-before configuring its credentials on the device. For example, with the
-actual subscriber and topic substituted:
+
+For Android release push, install the ntfy Android app and enable its
+UnifiedPush distributor. Set its default server to `https://oxwald.ru/ntfy`
+and add a dedicated ntfy subscriber account for this server. In OxwaldPass,
+sign in, open **Я → Приложения**, turn on **Push об обновлениях**, and
+allow Android notifications. The distributor creates a private `up` topic. Grant the subscriber access to that specific
+topic using the subscriber and topic assigned to the device:
 
 ```sh
 kubectl -n oxwaldpass exec -it deployment/ntfy -- ntfy user add device-account
 kubectl -n oxwaldpass exec deployment/ntfy -- ntfy access device-account up-example ro
 ```
 
-Provisioning and subscription of the Android distributor still need an
-end-to-end check. ntfy rejects a `base-url` with a path, so this deployment
+Enter the subscriber credentials in ntfy. If the distributor creates a new
+topic, grant read access to that topic and revoke the obsolete grant. Keep
+the publisher credentials on the server. Tap a release notification or its
+update action to open the OxwaldPass Update Center. The release must belong
+to an app registered with OxwaldPass and match an eligible device and account.
+
+ntfy rejects a `base-url` with a path, so this deployment
 offers the topic APIs under the proxy prefix. The embedded ntfy browser
 interface and its root-scoped assets are outside this setup.
 

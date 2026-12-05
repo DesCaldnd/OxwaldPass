@@ -36,6 +36,9 @@ func TestLatestReleaseImage(t *testing.T) {
 	asset := fmt.Sprintf(`{"name":%q,"state":"uploaded","browser_download_url":%q,"digest":%q}`, releaseAssetName, assetURL, checksum)
 	releaseJSON := fmt.Sprintf(`{"tag_name":%q,"published_at":"2026-12-01T10:00:00Z","assets":[%s]}`, tag, asset)
 	withoutChecksum := strings.ReplaceAll(releaseJSON, checksum, "")
+	androidURL := releaseDownloads + "/" + tag + "/OxwaldPass-android.apk"
+	androidAsset := fmt.Sprintf(`{"name":"OxwaldPass-android.apk","state":"uploaded","size":1000,"browser_download_url":%q}`, androidURL)
+	androidRelease := strings.Replace(releaseJSON, asset, asset+","+androidAsset, 1)
 
 	tests := []struct {
 		name        string
@@ -44,8 +47,12 @@ func TestLatestReleaseImage(t *testing.T) {
 		commit      string
 		wantErr     string
 		wantImage   bool
+		wantAndroid bool
 	}{
 		{name: "stable", releaseJSON: releaseJSON, imageJSON: imageJSON, commit: revision, wantImage: true},
+		{name: "stable with Android", releaseJSON: androidRelease, imageJSON: imageJSON, commit: revision, wantImage: true, wantAndroid: true},
+		{name: "external Android asset", releaseJSON: strings.Replace(androidRelease, androidURL, "https://example.test/asset", 1), imageJSON: imageJSON, commit: revision, wantImage: true},
+		{name: "unpublished Android asset", releaseJSON: strings.Replace(androidRelease, androidAsset, strings.Replace(androidAsset, "uploaded", "open", 1), 1), imageJSON: imageJSON, commit: revision, wantImage: true},
 		{name: "older release without metadata", releaseJSON: strings.Replace(releaseJSON, asset, "", 1)},
 		{name: "prerelease", releaseJSON: strings.Replace(releaseJSON, `{"tag_name"`, `{"prerelease":true,"tag_name"`, 1), wantErr: "not a published stable"},
 		{name: "draft", releaseJSON: strings.Replace(releaseJSON, `{"tag_name"`, `{"draft":true,"tag_name"`, 1), wantErr: "not a published stable"},
@@ -94,7 +101,7 @@ func TestLatestReleaseImage(t *testing.T) {
 				t.Fatal(err)
 			}
 			if tt.wantImage {
-				want := releaseImage{Version: "0.1.10", Revision: revision, Digest: digest}
+				want := releaseImage{Version: "0.1.10", Revision: revision, Digest: digest, androidPublished: tt.wantAndroid}
 				if got == nil || *got != want {
 					t.Fatalf("image = %+v, want %+v", got, want)
 				}

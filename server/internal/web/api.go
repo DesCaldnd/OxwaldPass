@@ -195,6 +195,31 @@ func (h *Handler) handleAPIBindSessionDevice(w http.ResponseWriter, r *http.Requ
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (h *Handler) handleAPISetReleasePushEndpoint(w http.ResponseWriter, r *http.Request) {
+	user, sessionID, ok := h.requireAuthJSON(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Endpoint *string `json:"endpoint"`
+		P256DH   string  `json:"p256dh"`
+		Auth     string  `json:"auth"`
+	}
+	if err := decodeJSON(w, r, &body); err != nil {
+		writeMappedError(w, err)
+		return
+	}
+	if body.Endpoint == nil {
+		writeMappedError(w, ErrInvalidInput)
+		return
+	}
+	if err := h.deps.Auth.SetSessionReleasePushEndpoint(r.Context(), user.ID, sessionID, *body.Endpoint, body.P256DH, body.Auth); err != nil {
+		writeMappedError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (h *Handler) handleAPIListSessions(w http.ResponseWriter, r *http.Request) {
 	user, sessionID, ok := h.requireAuthJSON(w, r)
 	if !ok {

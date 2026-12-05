@@ -38,6 +38,7 @@ class HubShell extends StatefulWidget {
     required this.installedVersion,
     required this.onLogout,
     this.screens = const {},
+    this.updatesRequest = 0,
     this.companionUpdater,
     this.feedBuilder,
     this.profileBuilder,
@@ -46,6 +47,7 @@ class HubShell extends StatefulWidget {
   });
 
   final PassSession session;
+  final int updatesRequest;
   final HubCatalog catalog;
   final ReleaseUpdater updater;
   final Future<String> Function() installedVersion;
@@ -72,12 +74,21 @@ class _HubShellState extends State<HubShell> {
     widget.installedVersion,
   );
   HubDestination _selected = HubDestination.home;
-  bool _updatesOpen = false;
+  late bool _updatesOpen = widget.updatesRequest > 0;
 
   @override
   void initState() {
     super.initState();
     unawaited(_updates.check());
+  }
+
+  @override
+  void didUpdateWidget(covariant HubShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.updatesRequest > oldWidget.updatesRequest) {
+      _updatesOpen = true;
+      unawaited(_updates.check());
+    }
   }
 
   @override
@@ -179,6 +190,7 @@ class _HubShellState extends State<HubShell> {
             : null,
         body: _updatesOpen
             ? UpdateCenter(
+                refreshRequest: widget.updatesRequest,
                 controller: _updates,
                 companion: widget.companionUpdater,
               )

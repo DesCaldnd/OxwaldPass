@@ -50,7 +50,7 @@ var anonymousGRPCMethods = map[string]bool{
 }
 
 // Set by the release build.
-var releaseRevision string
+var releaseRevision, releaseVersion string
 
 type callerChecker func(ctx context.Context, userID, sessionID uuid.UUID, appID string) (bool, error)
 
@@ -104,6 +104,9 @@ func parseCLIArgs(args []string) (string, []string, error) {
 func runServe(ctx context.Context) error {
 	if releaseRevision != "" && !revisionPattern.MatchString(releaseRevision) {
 		return errors.New("invalid server build revision")
+	}
+	if _, ok := stableVersion(releaseVersion); releaseVersion != "" && (!ok || releaseRevision == "") {
+		return errors.New("invalid server build release version")
 	}
 	cfg, err := config.Load()
 	if err != nil {
@@ -299,6 +302,10 @@ func runServe(ctx context.Context) error {
 	ln, err := net.Listen("tcp", cfg.ListenAddr)
 	if err != nil {
 		return fmt.Errorf("listen %s: %w", cfg.ListenAddr, err)
+	}
+
+	if releaseVersion != "" && cfg.IssuerURL == publicIssuer {
+		go announcePassAndroidRelease(ctx, appsStore, notifySvc)
 	}
 
 	errCh := make(chan error, 1)

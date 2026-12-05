@@ -34,7 +34,7 @@ func TestAppReleaseNoticesPostgres(t *testing.T) {
 	plat := idv1.DevicePlatform_DEVICE_PLATFORM_ANDROID
 	const appID = "oxwald.ibook"
 	const otherAppID = "other.app"
-	for _, id := range []string{appID, otherAppID} {
+	for _, id := range []string{appID, otherAppID, builtinPassAppID} {
 		_, err := store.UpsertApp(ctx, apps.AppRecord{AppID: id, Tier: idv1.AppTier_APP_TIER_ECOSYSTEM,
 			Manifest: &idv1.AppManifest{Name: id, Platforms: []idv1.DevicePlatform{plat}},
 		})
@@ -60,19 +60,22 @@ func TestAppReleaseNoticesPostgres(t *testing.T) {
 		}
 		return deviceID
 	}
-	insertSession := func(userID uuid.UUID, appID string, deviceID any, active bool) {
+	insertSession := func(userID uuid.UUID, appID string, deviceID any, active bool) uuid.UUID {
 		t.Helper()
-		_, err := pool.Exec(ctx, `INSERT INTO sessions (id, user_id, device_id, app_id, refresh_token_hash, sliding_expires_at, revoked_at) VALUES ($1, $2, $3, $4, $5, NOW() + INTERVAL '1 hour', CASE WHEN NOT $6::boolean THEN NOW() END)`, uuid.New(), userID, deviceID, appID, uuid.NewString(), active)
+		id := uuid.New()
+		_, err := pool.Exec(ctx, `INSERT INTO sessions (id, user_id, device_id, app_id, refresh_token_hash, sliding_expires_at, revoked_at) VALUES ($1, $2, $3, $4, $5, NOW() + INTERVAL '1 hour', CASE WHEN NOT $6::boolean THEN NOW() END)`, id, userID, deviceID, appID, uuid.NewString(), active)
 		if err != nil {
 			t.Fatal(err)
 		}
+		return id
 	}
 	newSession := func(userID uuid.UUID, appID, platform string, activeSession, activeDevice bool) {
 		t.Helper()
 		insertSession(userID, appID, newDevice(userID, platform, activeDevice), activeSession)
 	}
 	first, second := newUser(false), newUser(false)
-	newSession(first, appID, "ANDROID", true, true)
+	firstDevice := newDevice(first, "ANDROID", true)
+	insertSession(first, appID, firstDevice, true)
 	newSession(first, appID, "ANDROID", true, true)
 	newSession(second, appID, "ANDROID", true, true)
 	newSession(newUser(false), appID, "LINUX", true, true)
@@ -81,7 +84,7 @@ func TestAppReleaseNoticesPostgres(t *testing.T) {
 	newSession(newUser(false), appID, "ANDROID", false, true)
 	newSession(newUser(true), appID, "ANDROID", true, true)
 	unbound := newUser(false)
-	newDevice(unbound, "ANDROID", true)
+	unboundDevice := newDevice(unbound, "ANDROID", true)
 	insertSession(unbound, appID, nil, true)
 	insertSession(unbound, appID, nil, true)
 	wrongBound := newUser(false)
@@ -165,6 +168,28 @@ func TestAppReleaseNoticesPostgres(t *testing.T) {
 		t.Fatalf("backfill did not reuse stored signature or deliver exactly once: %v", recipients)
 	}
 	feed := ecosystem.NewPGStore(pool)
+	setPushTopic := func(sessionID uuid.UUID, topic string) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, "UPDATE sessions SET release_push_topic = $2 WHERE id = $1", sessionID, topic); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const boundTopic = "upBoundDevice1"
+	const fallbackTopic = "upFallbackDev1"
+	setPushTopic(insertSession(first, builtinPassAppID, firstDevice, true), boundTopic)
+	setPushTopic(insertSession(first, builtinPassAppID, newDevice(first, "ANDROID", true), true), "upOtherDevice1")
+	setPushTopic(insertSession(first, builtinPassAppID, firstDevice, false), "upRevokedSess1")
+	setPushTopic(insertSession(unbound, builtinPassAppID, unboundDevice, true), fallbackTopic)
+	for userID, wantTopic := range map[uuid.UUID]string{first: boundTopic, unbound: fallbackTopic} {
+		got, err := feed.ListUserReleasePushSubscriptions(ctx, userID, appID)
+		if err != nil || len(got) != 1 || got[0].Topic != wantTopic {
+			t.Fatalf("release subscription mismatch: %v %v", got, err)
+		}
+	}
+	insertSession(unbound, otherAppID, nil, true)
+	if got, err := feed.ListUserReleasePushSubscriptions(ctx, unbound, otherAppID); err != nil || len(got) != 0 {
+		t.Fatalf("unbound other-app session must not enable release pushes: %v %v", got, err)
+	}
 	for _, userID := range []uuid.UUID{first, second, unbound, delayed} {
 		notices, err := feed.ListNotificationsSince(ctx, userID, time.Now().Add(-time.Hour), nil)
 		if err != nil || len(notices) != 1 {

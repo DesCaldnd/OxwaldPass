@@ -4,6 +4,7 @@ go 1.26.0
 
 require (
 	github.com/DesCaldnd/OxwaldApi/go v0.0.0-20261203212842-dd3f00324040
+	github.com/ergochat/webpush-go/v2 v2.0.0
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/google/uuid v1.6.0

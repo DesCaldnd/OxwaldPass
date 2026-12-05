@@ -113,6 +113,9 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
           mkdir -p "$RUNNER_TEMP/oxwald-artifacts"
           cp "$apk" "$RUNNER_TEMP/oxwald-artifacts/OxwaldPass-android.apk"
+      - name: Test native Android integrations
+        working-directory: client/android
+        run: ./gradlew --no-daemon :app:testDebugUnitTest
       - name: Upload signed APK
         id: upload-android
         if: inputs.release-version != ''

@@ -9,6 +9,7 @@ import 'core/device_registration.dart';
 import 'core/pass_api.dart';
 import 'core/updates/companion_updater.dart';
 import 'core/updates/release_updater.dart';
+import 'core/updates/release_push.dart';
 import 'features/auth/auth_ingress.dart';
 import 'features/auth/auth_screen.dart';
 import 'features/auth/native_qr.dart';
@@ -40,6 +41,9 @@ class _OxwaldPassAppState extends State<OxwaldPassApp> {
   late final _admin = PassAdminData(_api);
   late final _updater = ReleaseUpdater.production();
   late final _companionUpdater = CompanionUpdater.production(_api);
+  late final _releasePush = ReleasePush(_api);
+  AppLifecycleListener? _lifecycle;
+  int _updatesRequest = 0;
   bool _restoring = true;
   bool _restoreFailed = false;
   ThemeMode _themeMode = ThemeMode.dark;
@@ -51,6 +55,9 @@ class _OxwaldPassAppState extends State<OxwaldPassApp> {
     super.initState();
     _api.session.addListener(_syncTheme);
     _api.session.addListener(_syncDevice);
+    if (ReleasePush.supported) {
+      _lifecycle = AppLifecycleListener(onResume: _syncReleasePush);
+    }
     unawaited(_restore());
   }
 
@@ -58,7 +65,20 @@ class _OxwaldPassAppState extends State<OxwaldPassApp> {
     final sessionId = _api.session.value?.sessionId;
     if (_deviceSession == sessionId) return;
     _deviceSession = sessionId;
-    if (sessionId != null) unawaited(_registerDevice());
+    if (sessionId != null) {
+      unawaited(_registerDevice());
+    } else {
+      _updatesRequest = 0;
+    }
+    _syncReleasePush();
+  }
+
+  void _syncReleasePush() {
+    if (ReleasePush.supported &&
+        !_restoreFailed &&
+        (!_restoring || _api.session.value != null)) {
+      unawaited(_releasePush.sync());
+    }
   }
 
   Future<void> _registerDevice() async {
@@ -113,7 +133,10 @@ class _OxwaldPassAppState extends State<OxwaldPassApp> {
     } on Exception {
       if (mounted) setState(() => _restoreFailed = true);
     } finally {
-      if (mounted) setState(() => _restoring = false);
+      if (mounted) {
+        setState(() => _restoring = false);
+        _syncReleasePush();
+      }
     }
   }
 
@@ -121,6 +144,8 @@ class _OxwaldPassAppState extends State<OxwaldPassApp> {
   void dispose() {
     _api.session.removeListener(_syncTheme);
     _api.session.removeListener(_syncDevice);
+    _lifecycle?.dispose();
+    if (ReleasePush.supported) _releasePush.dispose();
     _updater.close();
     _companionUpdater?.close();
     _api.close();
@@ -141,6 +166,8 @@ class _OxwaldPassAppState extends State<OxwaldPassApp> {
         builder: (_, share, openDropzone) => AuthIngress(
           api: _api,
           onShare: share,
+          onOpenUpdates: () => setState(() => _updatesRequest++),
+          onReleasePushChanged: _syncReleasePush,
           child: ValueListenableBuilder<PassSession?>(
             valueListenable: _api.session,
             builder: (context, session, _) =>
@@ -177,6 +204,7 @@ class _OxwaldPassAppState extends State<OxwaldPassApp> {
     }
     return HubShell(
       key: ValueKey(session.userId),
+      updatesRequest: _updatesRequest,
       session: session,
       catalog: _catalog,
       updater: _updater,
@@ -199,6 +227,7 @@ class _OxwaldPassAppState extends State<OxwaldPassApp> {
         api: _api,
         session: session,
         onOpenUpdates: openUpdates,
+        releasePush: ReleasePush.supported ? _releasePush : null,
         onOpenAdmin: openAdmin,
         onThemeChanged: _setTheme,
       ),

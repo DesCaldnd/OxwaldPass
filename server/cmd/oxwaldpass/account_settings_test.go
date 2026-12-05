@@ -1,6 +1,9 @@
 package main
 
 import (
+	"crypto/ecdh"
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"testing"
 	"time"
@@ -9,6 +12,7 @@ import (
 	"github.com/DesCaldnd/OxwaldPass/server/internal/auth"
 	"github.com/DesCaldnd/OxwaldPass/server/internal/config"
 	"github.com/DesCaldnd/OxwaldPass/server/internal/devices"
+	"github.com/DesCaldnd/OxwaldPass/server/internal/ecosystem"
 	"github.com/DesCaldnd/OxwaldPass/server/internal/oidc"
 	"github.com/DesCaldnd/OxwaldPass/server/internal/web"
 	"github.com/google/uuid"
@@ -83,13 +87,46 @@ func TestAccountSettingsPostgres(t *testing.T) {
 	if err := adapter.BindSessionDevice(ctx, userID.String(), session.SessionID, otherDeviceID.String()); !errors.Is(err, web.ErrForbidden) {
 		t.Fatalf("bound another user's device: %v", err)
 	}
+	const topic = "up1ab2CD3e4F-g"
+	const endpoint = "https://oxwald.ru/ntfy/" + topic + "?up=1"
+	privateKey, err := ecdh.P256().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p256dh := base64.RawURLEncoding.EncodeToString(privateKey.PublicKey().Bytes())
+	authSecret := base64.RawURLEncoding.EncodeToString(make([]byte, 16))
+	if err := adapter.SetSessionReleasePushEndpoint(ctx, userID.String(), session.SessionID, endpoint, p256dh, authSecret); !errors.Is(err, web.ErrForbidden) {
+		t.Fatalf("registered endpoint without a bound device: %v", err)
+	}
 	for range 2 {
 		if err := adapter.BindSessionDevice(ctx, userID.String(), session.SessionID, deviceID.String()); err != nil {
 			t.Fatal(err)
 		}
 	}
+	if err := adapter.SetSessionReleasePushEndpoint(ctx, userID.String(), session.SessionID, endpoint, p256dh, authSecret); err != nil {
+		t.Fatal(err)
+	}
+	if err := adapter.SetSessionReleasePushEndpoint(ctx, otherID.String(), session.SessionID, "", "", ""); !errors.Is(err, web.ErrForbidden) {
+		t.Fatalf("could clear another user's subscription: %v", err)
+	}
+	feed := ecosystem.NewPGStore(pool)
+	if topics, err := feed.ListUserReleasePushSubscriptions(ctx, userID, builtinPassAppID); err != nil || len(topics) != 1 || topics[0].Topic != topic {
+		t.Fatalf("expected one Android subscription: %v %v", topics, err)
+	}
+	if err := adapter.SetSessionReleasePushEndpoint(ctx, userID.String(), session.SessionID, "", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if topics, err := feed.ListUserReleasePushSubscriptions(ctx, userID, builtinPassAppID); err != nil || len(topics) != 0 {
+		t.Fatalf("cleared subscription remains active: %v %v", topics, err)
+	}
+	if err := adapter.SetSessionReleasePushEndpoint(ctx, userID.String(), session.SessionID, endpoint, p256dh, authSecret); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := pool.Exec(ctx, "UPDATE devices SET revoked_at = NOW() WHERE id = $1", deviceID); err != nil {
 		t.Fatal(err)
+	}
+	if topics, err := feed.ListUserReleasePushSubscriptions(ctx, userID, builtinPassAppID); err != nil || len(topics) != 0 {
+		t.Fatalf("revoked device subscription remains active: %v %v", topics, err)
 	}
 	if _, _, err := adapter.AuthenticateToken(ctx, session.AccessToken); !errors.Is(err, web.ErrUnauthorized) {
 		t.Fatalf("session for a revoked device is still accepted: %v", err)
