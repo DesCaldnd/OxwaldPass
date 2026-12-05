@@ -51,17 +51,25 @@ func TestAppReleaseNoticesPostgres(t *testing.T) {
 		}
 		return id
 	}
-	newSession := func(userID uuid.UUID, appID, platform string, activeSession, activeDevice bool) {
+	newDevice := func(userID uuid.UUID, platform string, active bool) uuid.UUID {
 		t.Helper()
 		deviceID := uuid.New()
-		_, err := pool.Exec(ctx, `INSERT INTO devices (id, user_id, name, platform, ed25519_pub, revoked_at) VALUES ($1, $2, 'Fixture', $3, '\x'::bytea, CASE WHEN NOT $4::boolean THEN NOW() END)`, deviceID, userID, platform, activeDevice)
+		_, err := pool.Exec(ctx, `INSERT INTO devices (id, user_id, name, platform, ed25519_pub, revoked_at) VALUES ($1, $2, 'Fixture', $3, '\x'::bytea, CASE WHEN NOT $4::boolean THEN NOW() END)`, deviceID, userID, platform, active)
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = pool.Exec(ctx, `INSERT INTO sessions (id, user_id, device_id, app_id, refresh_token_hash, sliding_expires_at, revoked_at) VALUES ($1, $2, $3, $4, $5, NOW() + INTERVAL '1 hour', CASE WHEN NOT $6::boolean THEN NOW() END)`, uuid.New(), userID, deviceID, appID, uuid.NewString(), activeSession)
+		return deviceID
+	}
+	insertSession := func(userID uuid.UUID, appID string, deviceID any, active bool) {
+		t.Helper()
+		_, err := pool.Exec(ctx, `INSERT INTO sessions (id, user_id, device_id, app_id, refresh_token_hash, sliding_expires_at, revoked_at) VALUES ($1, $2, $3, $4, $5, NOW() + INTERVAL '1 hour', CASE WHEN NOT $6::boolean THEN NOW() END)`, uuid.New(), userID, deviceID, appID, uuid.NewString(), active)
 		if err != nil {
 			t.Fatal(err)
 		}
+	}
+	newSession := func(userID uuid.UUID, appID, platform string, activeSession, activeDevice bool) {
+		t.Helper()
+		insertSession(userID, appID, newDevice(userID, platform, activeDevice), activeSession)
 	}
 	first, second := newUser(false), newUser(false)
 	newSession(first, appID, "ANDROID", true, true)
@@ -72,6 +80,26 @@ func TestAppReleaseNoticesPostgres(t *testing.T) {
 	newSession(newUser(false), appID, "ANDROID", true, false)
 	newSession(newUser(false), appID, "ANDROID", false, true)
 	newSession(newUser(true), appID, "ANDROID", true, true)
+	unbound := newUser(false)
+	newDevice(unbound, "ANDROID", true)
+	insertSession(unbound, appID, nil, true)
+	insertSession(unbound, appID, nil, true)
+	wrongBound := newUser(false)
+	newDevice(wrongBound, "ANDROID", true)
+	insertSession(wrongBound, appID, newDevice(wrongBound, "LINUX", true), true)
+	revokedBound := newUser(false)
+	newDevice(revokedBound, "ANDROID", true)
+	insertSession(revokedBound, appID, newDevice(revokedBound, "ANDROID", false), true)
+	onlyRevoked := newUser(false)
+	newDevice(onlyRevoked, "ANDROID", false)
+	insertSession(onlyRevoked, appID, nil, true)
+	otherApp := newUser(false)
+	newDevice(otherApp, "ANDROID", true)
+	insertSession(otherApp, otherAppID, nil, true)
+	foreignDevice := newUser(false)
+	insertSession(foreignDevice, appID, newDevice(unbound, "ANDROID", true), true)
+	delayed := newUser(false)
+	insertSession(delayed, appID, nil, true)
 
 	privateKey, err := rsa.GenerateKey(nil, 4096)
 	if err != nil {
@@ -120,11 +148,24 @@ func TestAppReleaseNoticesPostgres(t *testing.T) {
 	if err != nil || len(updates.GetAvailableUpdates()) != 1 || len(updates.GetAvailableUpdates()[0].GetSignatureEd25519()) != 0 || signatureFetches != 1 {
 		t.Fatalf("expected trusted update from persisted RSA signature (requests %d): %v", signatureFetches, err)
 	}
-	if len(recipients) != 2 || !slices.Contains(recipients, first) || !slices.Contains(recipients, second) {
+	if len(recipients) != 3 || !slices.Contains(recipients, first) || !slices.Contains(recipients, second) || !slices.Contains(recipients, unbound) {
 		t.Fatalf("unexpected notice delivery recipients: %v", recipients)
 	}
+	newDevice(delayed, "ANDROID", true)
+	if inserted, err := svc.ReconcileIBookReleaseNotices(ctx, "1.2.3"); err != nil || inserted != 1 {
+		t.Fatalf("trusted backfill inserted %d notices: %v", inserted, err)
+	}
+	if inserted, err := svc.ReconcileIBookReleaseNotices(ctx, "1.2.3"); err != nil || inserted != 0 {
+		t.Fatalf("duplicate backfill inserted %d notices: %v", inserted, err)
+	}
+	if _, err := svc.ReconcileIBookReleaseNotices(ctx, "1.2.4"); status.Code(err) != codes.NotFound {
+		t.Fatalf("unpublished reconciliation returned: %v", err)
+	}
+	if len(recipients) != 4 || !slices.Contains(recipients, delayed) || signatureFetches != 1 {
+		t.Fatalf("backfill did not reuse stored signature or deliver exactly once: %v", recipients)
+	}
 	feed := ecosystem.NewPGStore(pool)
-	for _, userID := range []uuid.UUID{first, second} {
+	for _, userID := range []uuid.UUID{first, second, unbound, delayed} {
 		notices, err := feed.ListNotificationsSince(ctx, userID, time.Now().Add(-time.Hour), nil)
 		if err != nil || len(notices) != 1 {
 			t.Fatalf("expected one inbox entry, got %d: %v", len(notices), err)
@@ -134,7 +175,7 @@ func TestAppReleaseNoticesPostgres(t *testing.T) {
 		}
 	}
 	var noticeCount int
-	if err := pool.QueryRow(ctx, "SELECT COUNT(*) FROM notifications").Scan(&noticeCount); err != nil || noticeCount != 2 {
+	if err := pool.QueryRow(ctx, "SELECT COUNT(*) FROM notifications").Scan(&noticeCount); err != nil || noticeCount != 4 {
 		t.Fatalf("incorrect total number of notices: %d (%v)", noticeCount, err)
 	}
 	notify := ecosystem.NewNotifyService(feed)
@@ -144,6 +185,12 @@ func TestAppReleaseNoticesPostgres(t *testing.T) {
 	})
 	if status.Code(err) != codes.PermissionDenied {
 		t.Fatalf("regular clients must not publish release notices: %v", err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE app_releases SET rsa_signature = $1 WHERE app_id = $2", make([]byte, 512), appID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ReconcileIBookReleaseNotices(ctx, "1.2.3"); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("reconciliation accepted a damaged stored signature: %v", err)
 	}
 }
 

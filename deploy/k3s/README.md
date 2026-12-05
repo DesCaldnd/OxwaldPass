@@ -158,8 +158,42 @@ rollout while preserving the deployed image. Automatic reconciliation changes
 the container image and keeps the configured environment. A new Pod reads the
 current ConfigMap value. Without the release key configuration, the server
 keeps OxwaldPass self-updates available and companion releases are disabled.
-OxwaldIBookCI uses its existing Android signing keystore to sign the raw
-APK SHA-256 digest and publishes the 512-byte signature beside the APK.
+The protected OxwaldIBook Android release workflow uses its existing Android
+signing keystore to sign the raw APK SHA-256 digest and publishes the 512-byte
+signature beside the APK.
+
+The public OxwaldPass issuer accepts GitHub Actions OIDC assertions for
+`POST https://oxwald.ru/pass/releases/oxwald.ibook`. Use the same URL as the
+OIDC audience. The assertion must come from the owner-triggered, self-hosted
+`.github/workflows/release.yml@refs/heads/main` job in the protected
+`android-release` GitHub Environment. The server verifies GitHub's
+immutable repository and owner IDs, subject, workflow, branch, environment,
+and source commit. A GitHub App access token or an OxwaldPass user token cannot
+authenticate to this endpoint.
+
+Send JSON containing `sourceSha`, `version`, `buildNumber`, `sha256`,
+`downloadUrl`, and `changelog`. The app and platform are fixed to
+OxwaldIBook Android. Publish the exact GitHub APK and detached signature
+before the request. OxwaldPass checks the published GitHub asset digest,
+tag commit, and detached signature before recording the release.
+Retry temporary HTTP failures with a fresh assertion and the same release
+metadata. A retry of an identical release uses the stored record.
+
+For approval-gated verification without writing a release, send
+`POST /pass/releases/oxwald.ibook/verify` with the same assertion audience
+and JSON containing only `sourceSha`. A successful proof returns HTTP 204.
+
+To repair a missing Feed notice for the first published Android release,
+an operator can run this exact version in the deployed OxwaldPass container:
+
+```sh
+kubectl -n oxwaldpass exec deployment/oxwaldpass -- /oxwaldpass reconcile-ibook-release-notices 1.2.1
+```
+
+The command verifies the stored release against the configured RSA trust,
+finds eligible active accounts, inserts only missing notices, and uses the
+normal notification delivery path. It does not publish an APK or require an
+OxwaldPass user token.
 
 ## ntfy topics
 

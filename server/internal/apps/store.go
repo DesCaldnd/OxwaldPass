@@ -206,6 +206,15 @@ func (s *PGStore) DeleteApp(ctx context.Context, appID string) error {
 }
 
 func (s *PGStore) CreateRelease(ctx context.Context, rel ReleaseRecord, appName string, putArtifact func() error) (*ReleaseRecord, []ReleaseNotice, error) {
+	return s.writeRelease(ctx, rel, appName, putArtifact, false)
+}
+
+func (s *PGStore) ReconcileReleaseNotices(ctx context.Context, rel ReleaseRecord, appName string) ([]ReleaseNotice, error) {
+	_, notices, err := s.writeRelease(ctx, rel, appName, nil, true)
+	return notices, err
+}
+
+func (s *PGStore) writeRelease(ctx context.Context, rel ReleaseRecord, appName string, putArtifact func() error, existingOnly bool) (*ReleaseRecord, []ReleaseNotice, error) {
 	if s.pool == nil {
 		return nil, nil, errors.New("apps: nil pgxpool")
 	}
@@ -230,8 +239,27 @@ func (s *PGStore) CreateRelease(ctx context.Context, rel ReleaseRecord, appName 
 	if err != nil {
 		return nil, nil, err
 	}
-	if same, err := checkReleaseOrder(previous, rel); same != nil || err != nil {
-		return same, nil, err
+	same, err := checkReleaseOrder(previous, rel)
+	if err != nil {
+		return nil, nil, err
+	}
+	if same != nil {
+		// Native IBook sessions can lack a selected device when an Android
+		// device already belongs to that account. Retry missed inbox delivery.
+		if same.AppID != ibookReleaseAppID || same.Platform != idv1.DevicePlatform_DEVICE_PLATFORM_ANDROID {
+			return same, nil, nil
+		}
+		notices, err := insertReleaseNotices(ctx, tx, *same, appName, time.Now().UTC())
+		if err != nil {
+			return nil, nil, err
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return nil, nil, err
+		}
+		return same, notices, nil
+	}
+	if existingOnly {
+		return nil, nil, ErrNotFound
 	}
 	if putArtifact != nil {
 		if err := putArtifact(); err != nil {
@@ -272,7 +300,7 @@ func (s *PGStore) CreateRelease(ctx context.Context, rel ReleaseRecord, appName 
 		}
 		return nil, nil, fmt.Errorf("apps: insert release: %w", err)
 	}
-	notices, err := insertReleaseNotices(ctx, tx, rel, appName)
+	notices, err := insertReleaseNotices(ctx, tx, rel, appName, rel.PublishedAt)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -303,7 +331,7 @@ func checkReleaseOrder(previous []*ReleaseRecord, proposed ReleaseRecord) (*Rele
 	return nil, nil
 }
 
-func insertReleaseNotices(ctx context.Context, tx pgx.Tx, rel ReleaseRecord, appName string) ([]ReleaseNotice, error) {
+func insertReleaseNotices(ctx context.Context, tx pgx.Tx, rel ReleaseRecord, appName string, noticeTime time.Time) ([]ReleaseNotice, error) {
 	if strings.TrimSpace(appName) == "" {
 		appName = rel.AppID
 	}
@@ -313,7 +341,6 @@ func insertReleaseNotices(ctx context.Context, tx pgx.Tx, rel ReleaseRecord, app
 		Title:       "Доступно обновление " + appName,
 		Body:        fmt.Sprintf("Версия %s доступна в Центре обновлений OxwaldPass.", rel.Version),
 		CollapseKey: fmt.Sprintf("app-release:%s:%s:%s", rel.AppID, strings.ToLower(platform), rel.Version),
-		PublishedAt: rel.PublishedAt,
 	}
 	rows, err := tx.Query(ctx, `
 INSERT INTO notifications (id, user_id, app_id, title, body, priority, collapse_key, delivered_at, created_at)
@@ -322,10 +349,17 @@ FROM (
 	SELECT DISTINCT s.user_id
 	FROM sessions s
 	JOIN users u ON u.id = s.user_id AND u.disabled_at IS NULL
-	JOIN devices d ON d.id = s.device_id AND d.user_id = s.user_id AND d.revoked_at IS NULL
-	WHERE s.app_id = $1 AND d.platform = $2 AND s.revoked_at IS NULL AND s.sliding_expires_at > $6
+	WHERE s.app_id = $1 AND s.revoked_at IS NULL AND s.sliding_expires_at > $6
+		AND EXISTS (
+			SELECT 1 FROM devices d
+			WHERE d.user_id = s.user_id AND d.platform = $2 AND d.revoked_at IS NULL
+				AND (d.id = s.device_id OR (s.device_id IS NULL AND $1 = 'oxwald.ibook' AND $2 = 'ANDROID'))
+		)
 ) recipient
-RETURNING id, user_id`, rel.AppID, platform, template.Title, template.Body, template.CollapseKey, rel.PublishedAt)
+WHERE NOT EXISTS (
+	SELECT 1 FROM notifications n WHERE n.user_id = recipient.user_id AND n.app_id = $1 AND n.collapse_key = $5
+)
+RETURNING id, user_id, created_at`, rel.AppID, platform, template.Title, template.Body, template.CollapseKey, noticeTime)
 	if err != nil {
 		return nil, fmt.Errorf("apps: publish release notifications: %w", err)
 	}
@@ -333,7 +367,7 @@ RETURNING id, user_id`, rel.AppID, platform, template.Title, template.Body, temp
 	var notices []ReleaseNotice
 	for rows.Next() {
 		notice := template
-		if err := rows.Scan(&notice.ID, &notice.UserID); err != nil {
+		if err := rows.Scan(&notice.ID, &notice.UserID, &notice.PublishedAt); err != nil {
 			return nil, err
 		}
 		notices = append(notices, notice)

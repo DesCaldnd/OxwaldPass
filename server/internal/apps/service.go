@@ -321,17 +321,85 @@ func (s *Service) publishReleaseInternal(ctx context.Context, rel *idv1.AppRelea
 	return s.commitRelease(ctx, record, appName, nil)
 }
 
+// PublishIBookGitHubRelease accepts only the external Android release from the
+// GitHub Actions publisher after its dedicated HTTP authentication has succeeded.
+func (s *Service) PublishIBookGitHubRelease(ctx context.Context, rel *idv1.AppRelease) (*idv1.AppRelease, error) {
+	if rel.GetAppId() != ibookReleaseAppID || rel.GetPlatform() != idv1.DevicePlatform_DEVICE_PLATFORM_ANDROID || len(rel.GetSignatureEd25519()) != 0 {
+		return nil, status.Error(codes.InvalidArgument, "expected the OxwaldIBook Android release")
+	}
+	source := s.releaseTrust[releaseTarget{ibookReleaseAppID, rel.GetPlatform()}]
+	if source.rsaKey == nil || source.downloadURL != ibookReleaseURL {
+		return nil, status.Error(codes.FailedPrecondition, "OxwaldIBook Android release trust is not configured")
+	}
+	record, appName, err := s.prepareTrustedRelease(ctx, rel, "", ibookReleaseAppID)
+	if err != nil {
+		return nil, err
+	}
+	created, err := s.commitRelease(ctx, record, appName, nil)
+	if err != nil {
+		return nil, err
+	}
+	return releaseToProto(created), nil
+}
+
 func (s *Service) commitRelease(ctx context.Context, record ReleaseRecord, appName string, putArtifact func() error) (*ReleaseRecord, error) {
 	created, notices, err := s.store.CreateRelease(ctx, record, appName, putArtifact)
 	if err != nil {
 		return nil, mapStoreErr(err)
 	}
-	if s.deliverReleaseNotice != nil {
-		for _, notice := range notices {
-			s.deliverReleaseNotice(ctx, notice)
-		}
-	}
+	s.deliverReleaseNotices(ctx, notices)
 	return created, nil
+}
+
+// ReconcileIBookReleaseNotices checks an already published OxwaldIBook Android
+// record against its configured RSA trust before repairing missing inbox rows.
+func (s *Service) ReconcileIBookReleaseNotices(ctx context.Context, version string) (int, error) {
+	const platform = idv1.DevicePlatform_DEVICE_PLATFORM_ANDROID
+	source := s.releaseTrust[releaseTarget{ibookReleaseAppID, platform}]
+	if source.rsaKey == nil || source.downloadURL != ibookReleaseURL {
+		return 0, status.Error(codes.FailedPrecondition, "OxwaldIBook Android release trust is not configured")
+	}
+	reconciler, ok := s.store.(interface {
+		ReconcileReleaseNotices(context.Context, ReleaseRecord, string) ([]ReleaseNotice, error)
+	})
+	if !ok {
+		return 0, status.Error(codes.FailedPrecondition, "release notice reconciliation is not available")
+	}
+	app, err := s.store.GetApp(ctx, ibookReleaseAppID)
+	if err != nil {
+		return 0, mapStoreErr(err)
+	}
+	releases, err := s.store.ListReleases(ctx, ibookReleaseAppID, platform)
+	if err != nil {
+		return 0, mapStoreErr(err)
+	}
+	for _, release := range releases {
+		if release.Version != version {
+			continue
+		}
+		if release.FilePath != "" || release.BuildNumber <= 0 {
+			return 0, status.Error(codes.FailedPrecondition, "stored OxwaldIBook release is invalid")
+		}
+		if err := s.releaseTrust.verify(*release); err != nil {
+			return 0, err
+		}
+		notices, err := reconciler.ReconcileReleaseNotices(ctx, *release, app.Manifest.GetName())
+		if err != nil {
+			return 0, mapStoreErr(err)
+		}
+		s.deliverReleaseNotices(ctx, notices)
+		return len(notices), nil
+	}
+	return 0, status.Error(codes.NotFound, "OxwaldIBook Android release was not found")
+}
+
+func (s *Service) deliverReleaseNotices(ctx context.Context, notices []ReleaseNotice) {
+	if s.deliverReleaseNotice == nil {
+		return
+	}
+	for _, notice := range notices {
+		s.deliverReleaseNotice(ctx, notice)
+	}
 }
 
 func (s *Service) prepareRelease(ctx context.Context, rel *idv1.AppRelease, filePath string) (record ReleaseRecord, appName string, err error) {
@@ -346,6 +414,10 @@ func (s *Service) prepareRelease(ctx context.Context, rel *idv1.AppRelease, file
 	if principal.AppID != appID || s.releaseOwner == nil || !s.releaseOwner(ctx) {
 		return record, "", status.Error(codes.PermissionDenied, "an active owner token for the release app is required")
 	}
+	return s.prepareTrustedRelease(ctx, rel, filePath, appID)
+}
+
+func (s *Service) prepareTrustedRelease(ctx context.Context, rel *idv1.AppRelease, filePath, appID string) (record ReleaseRecord, appName string, err error) {
 	if !knownReleasePlatform(rel.GetPlatform()) {
 		return record, "", status.Error(codes.InvalidArgument, "platform is required")
 	}
