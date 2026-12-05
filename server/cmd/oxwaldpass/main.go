@@ -78,6 +78,8 @@ func main() {
 		err = runHealthcheck(ctx, rest)
 	case "reconcile-release":
 		err = runReconcileRelease(ctx, rest)
+	case "reconcile-ibook-release-notices":
+		err = runReconcileIBookReleaseNotices(ctx, rest)
 	}
 
 	if err != nil {
@@ -92,10 +94,10 @@ func parseCLIArgs(args []string) (string, []string, error) {
 	}
 	cmd := strings.ToLower(strings.TrimSpace(args[0]))
 	switch cmd {
-	case "serve", "migrate", "bootstrap-owner", "healthcheck", "reconcile-release":
+	case "serve", "migrate", "bootstrap-owner", "healthcheck", "reconcile-release", "reconcile-ibook-release-notices":
 		return cmd, args[1:], nil
 	default:
-		return "", nil, fmt.Errorf("unknown subcommand %q (expected: serve, migrate, bootstrap-owner, healthcheck, reconcile-release)", args[0])
+		return "", nil, fmt.Errorf("unknown subcommand %q", args[0])
 	}
 }
 
@@ -243,13 +245,7 @@ func runServe(ctx context.Context) error {
 			caller, ok := ecosystem.CallerFromContext(ctx)
 			return ok && caller.IsOwner
 		}),
-		apps.WithReleaseNoticeDelivery(func(ctx context.Context, notice apps.ReleaseNotice) {
-			notifySvc.DeliverStoredNotification(ctx, ecosystem.NotificationRecord{
-				ID: notice.ID, UserID: notice.UserID, AppID: notice.AppID,
-				Title: notice.Title, Body: notice.Body, Priority: "NORMAL", CollapseKey: notice.CollapseKey,
-				CreatedAt: notice.PublishedAt, DeliveredAt: &notice.PublishedAt,
-			})
-		}),
+		apps.WithReleaseNoticeDelivery(releaseNoticeDelivery(notifySvc)),
 	)
 	activitySvc := ecosystem.NewActivityService(ecoStore)
 	actionSvc := ecosystem.NewActionService(ecoStore, ecosystem.WithActionNotifyService(notifySvc))
@@ -289,6 +285,9 @@ func runServe(ctx context.Context) error {
 	ecosystemv1.RegisterActionServiceServer(grpcServer, actionSvc)
 
 	httpMux := buildHTTPMux(oidcProvider, webHandler, adapter.HandleAuthorize)
+	if cfg.IssuerURL == publicIssuer {
+		newIBookGitHubPublisher(pool, appsSvc.PublishIBookGitHubRelease).register(httpMux)
+	}
 	rootHandler := newH2CHandler(grpcServer, httpMux)
 
 	httpServer := &http.Server{
