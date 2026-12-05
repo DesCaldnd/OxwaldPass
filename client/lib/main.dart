@@ -7,6 +7,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import 'core/device_registration.dart';
 import 'core/pass_api.dart';
+import 'core/updates/companion_updater.dart';
 import 'core/updates/release_updater.dart';
 import 'features/auth/auth_ingress.dart';
 import 'features/auth/auth_screen.dart';
@@ -38,6 +39,7 @@ class _OxwaldPassAppState extends State<OxwaldPassApp> {
   late final _devices = PassDevicesData(_api);
   late final _admin = PassAdminData(_api);
   late final _updater = ReleaseUpdater.production();
+  late final _companionUpdater = CompanionUpdater.production(_api);
   bool _restoring = true;
   bool _restoreFailed = false;
   ThemeMode _themeMode = ThemeMode.dark;
@@ -120,6 +122,7 @@ class _OxwaldPassAppState extends State<OxwaldPassApp> {
     _api.session.removeListener(_syncTheme);
     _api.session.removeListener(_syncDevice);
     _updater.close();
+    _companionUpdater?.close();
     _api.close();
     super.dispose();
   }
@@ -177,17 +180,21 @@ class _OxwaldPassAppState extends State<OxwaldPassApp> {
       session: session,
       catalog: _catalog,
       updater: _updater,
+      companionUpdater: _companionUpdater,
       installedVersion: () async => (await PackageInfo.fromPlatform()).version,
       onLogout: _api.logout,
       onOpenDropzone: openDropzone,
       onApproveSignIn: () => unawaited(QrApprover.show(context, _api)),
       screens: {
         HubDestination.pulse: (_) => PulseScreen(api: _api),
-        HubDestination.feed: (_) => FeedScreen(api: _api),
         HubDestination.devices: (_) => DevicesScreen(data: _devices),
         if (session.isOwner)
           HubDestination.admin: (_) => AdminScreen(data: _admin),
       },
+      feedBuilder: (_, openUpdates) => FeedScreen(
+        api: _api,
+        openUpdates: _companionUpdater == null ? null : openUpdates,
+      ),
       profileBuilder: (_, openUpdates, openAdmin) => ProfileScreen(
         api: _api,
         session: session,

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -52,6 +53,9 @@ func (a *webAdapter) configurePasskeys() error {
 		RPOpaqueOrigins: []string{origin},
 	})
 	if err != nil {
+		return err
+	}
+	if _, err := rand.Read(a.ibookPasskeyDecoyKey[:]); err != nil {
 		return err
 	}
 	a.ibookFingerprint, a.ibookPasskeyOrigin = fingerprint, origin

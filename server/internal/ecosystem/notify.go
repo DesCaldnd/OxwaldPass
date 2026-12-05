@@ -317,6 +317,9 @@ func (s *NotifyService) PushNotification(ctx context.Context, req *ecosystemv1.P
 	if title == "" {
 		return nil, status.Error(codes.InvalidArgument, "title is required")
 	}
+	if strings.HasPrefix(strings.TrimSpace(req.CollapseKey), "app-release:") {
+		return nil, status.Error(codes.PermissionDenied, "release notifications are server-issued")
+	}
 
 	targetUserID := caller.UserID
 	if rawUID := strings.TrimSpace(req.UserId); rawUID != "" {
@@ -373,8 +376,14 @@ func (s *NotifyService) publishNotification(ctx context.Context, rec Notificatio
 		return nil, status.Errorf(codes.Internal, "create notification: %v", err)
 	}
 
-	protoNotif := notificationToProto(saved)
-	s.broadcast(saved.UserID, protoNotif)
+	s.DeliverStoredNotification(ctx, saved)
+	return &ecosystemv1.PushNotificationResponse{Notification: notificationToProto(saved)}, nil
+}
+
+// DeliverStoredNotification wakes clients for a committed notification. It
+// leaves the inbox row untouched so reconnecting clients can retrieve it once.
+func (s *NotifyService) DeliverStoredNotification(ctx context.Context, saved NotificationRecord) {
+	s.broadcast(saved.UserID, notificationToProto(saved))
 
 	// Publish lightweight wake-up to self-hosted ntfy.
 	if s.ntfy != nil {
@@ -398,7 +407,6 @@ func (s *NotifyService) publishNotification(ctx context.Context, rec Notificatio
 		})
 	}
 
-	return &ecosystemv1.PushNotificationResponse{Notification: protoNotif}, nil
 }
 
 // SubscribeNotifications implements ecosystemv1.NotifyServiceServer (server-streaming).

@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -116,6 +117,7 @@ VALUES ($1, $2, NOW())`, uid, []byte(totpSetup.Secret)); err != nil {
 		return result
 	}
 	const base = "/pass/api/v1/auth/device/"
+	requestCount := 0
 	jsonRequest := func(path string, payload any) *httptest.ResponseRecorder {
 		t.Helper()
 		encoded, err := json.Marshal(payload)
@@ -123,6 +125,8 @@ VALUES ($1, $2, NOW())`, uid, []byte(totpSetup.Secret)); err != nil {
 			t.Fatal(err)
 		}
 		req := httptest.NewRequest(http.MethodPost, base+path, bytes.NewReader(encoded))
+		req.RemoteAddr = fmt.Sprintf("192.0.2.%d:12345", requestCount/15+1)
+		requestCount++
 		req.Header.Set("Content-Type", "application/json")
 		res := httptest.NewRecorder()
 		mux.ServeHTTP(res, req)
@@ -208,7 +212,7 @@ VALUES ($1, $2, NOW())`, uid, []byte(totpSetup.Secret)); err != nil {
 	expectError(jsonRequest("password", passwordReq), 400, "invalid_grant")
 	checkTokensAndPassport(passwordGrant)
 
-	start := func(grant web.DeviceLoginGrant, identifier string) (string, string) {
+	start := func(grant web.DeviceLoginGrant, identifier string) (string, string, []string) {
 		t.Helper()
 		res := jsonRequest("passkey/start", web.DevicePasskeyStart{DeviceLoginGrant: grant, Identifier: identifier})
 		var response struct {
@@ -219,13 +223,28 @@ VALUES ($1, $2, NOW())`, uid, []byte(totpSetup.Secret)); err != nil {
 			response.Options["rpId"] != "oxwald.ru" || response.Options["userVerification"] != "required" {
 			t.Fatalf("invalid Credential Manager request options: HTTP %d", res.Code)
 		}
-		if _, present := response.Options["allowCredentials"]; present {
+		var ids []string
+		descriptors, present := response.Options["allowCredentials"]
+		if identifier == "" && present {
 			t.Fatal("discoverable login unexpectedly restricted credential descriptors")
 		}
-		return response.SessionID, response.Options["challenge"].(string)
+		if identifier != "" {
+			entries, ok := descriptors.([]any)
+			if !ok || len(entries) != 8 {
+				t.Fatal("named login did not return eight credential descriptors")
+			}
+			for _, entry := range entries {
+				descriptor, ok := entry.(map[string]any)
+				if !ok || descriptor["type"] != "public-key" || len(descriptor) != 2 {
+					t.Fatal("named login exposed unexpected descriptor metadata")
+				}
+				ids = append(ids, descriptor["id"].(string))
+			}
+		}
+		return response.SessionID, response.Options["challenge"].(string), ids
 	}
 	grant := newGrant(ibookDeviceClientID, scopes)
-	sessionID, challenge := start(grant, "")
+	sessionID, challenge, _ := start(grant, "")
 	finishReq := web.DevicePasskeyFinish{DeviceLoginGrant: grant, SessionID: sessionID}
 	finishReq.Credential = deviceLoginAssertion(t, privateKey, uid, credentialID, challenge, "oxwald.ru", adapter.ibookPasskeyOrigin, 0x05, 1)
 	otherGrant := newGrant(ibookDeviceClientID, scopes)
@@ -236,6 +255,52 @@ VALUES ($1, $2, NOW())`, uid, []byte(totpSetup.Secret)); err != nil {
 	expectError(jsonRequest("passkey/finish", finishReq), 400, "invalid_grant")
 	checkTokensAndPassport(grant)
 
+	grant = newGrant(ibookDeviceClientID, scopes)
+	sessionID, challenge, allowed := start(grant, "reader@example.invalid")
+	knownID := base64.RawURLEncoding.EncodeToString(credentialID)
+	if !slices.Contains(allowed, knownID) {
+		t.Fatal("named owner assertion was not given the registered credential")
+	}
+	var storedAllowed int
+	if err := pool.QueryRow(ctx, `SELECT jsonb_array_length(session_data->'allowed_credentials') FROM device_passkey_ceremonies WHERE device_code_hash = $1`, auth.HashToken(grant.DeviceCode)).Scan(&storedAllowed); err != nil || storedAllowed != 1 {
+		t.Fatalf("named ceremony did not retain only the real credential: %d %v", storedAllowed, err)
+	}
+	named := web.DevicePasskeyFinish{DeviceLoginGrant: grant, SessionID: sessionID,
+		Credential: deviceLoginAssertion(t, privateKey, uuid.Nil, credentialID, challenge, "oxwald.ru", adapter.ibookPasskeyOrigin, 0x05, 2)}
+	unknownGrant := newGrant(ibookDeviceClientID, scopes)
+	dummySession, dummyChallenge, dummy := start(unknownGrant, "unlisted@example.invalid")
+	_, _, dummyAgain := start(newGrant(ibookDeviceClientID, scopes), "UNLISTED@example.invalid")
+	if !slices.Equal(dummy, dummyAgain) || slices.Contains(dummy, knownID) {
+		t.Fatal("nonexistent account response was distinguishable by unstable or registered IDs")
+	}
+	lengths := func(ids []string) []int {
+		out := make([]int, 0, len(ids))
+		for _, id := range ids {
+			decoded, err := base64.RawURLEncoding.DecodeString(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, len(decoded))
+		}
+		slices.Sort(out)
+		return out
+	}
+	if !slices.Equal(lengths(dummy), lengths(allowed)) || dummyChallenge == challenge {
+		t.Fatal("named and decoy response shapes differ or challenges reused")
+	}
+	crossed := named
+	crossed.DeviceLoginGrant = unknownGrant
+	expectError(jsonRequest("passkey/finish", crossed), 400, "invalid_grant")
+	mockID, err := base64.RawURLEncoding.DecodeString(dummy[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectError(jsonRequest("passkey/finish", web.DevicePasskeyFinish{DeviceLoginGrant: unknownGrant, SessionID: dummySession,
+		Credential: deviceLoginAssertion(t, privateKey, uuid.Nil, mockID, dummyChallenge, "oxwald.ru", adapter.ibookPasskeyOrigin, 0x05, 2)}), 401, "invalid_credentials")
+	expectApproval(jsonRequest("passkey/finish", named))
+	expectError(jsonRequest("passkey/finish", named), 400, "invalid_grant")
+	checkTokensAndPassport(grant)
+
 	for _, scenario := range []struct {
 		name, rp, origin, identifier string
 		flags                        byte
@@ -243,25 +308,48 @@ VALUES ($1, $2, NOW())`, uid, []byte(totpSetup.Secret)); err != nil {
 		{"wrong_certificate", "oxwald.ru", "android:apk-key-hash:" + base64.RawURLEncoding.EncodeToString(make([]byte, 32)), "", 0x05},
 		{"web_origin", "oxwald.ru", "https://oxwald.ru", "", 0x05},
 		{"wrong_rp", "example.invalid", adapter.ibookPasskeyOrigin, "", 0x05},
-		{"without_uv", "oxwald.ru", adapter.ibookPasskeyOrigin, "", 0x01},
+		{"without_uv", "oxwald.ru", adapter.ibookPasskeyOrigin, "reader", 0x01},
 		{"wrong_identifier", "oxwald.ru", adapter.ibookPasskeyOrigin, "another-reader", 0x05},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			grant := newGrant(ibookDeviceClientID, scopes)
-			sessionID, challenge := start(grant, scenario.identifier)
+			sessionID, challenge, _ := start(grant, scenario.identifier)
 			finish := web.DevicePasskeyFinish{DeviceLoginGrant: grant, SessionID: sessionID,
-				Credential: deviceLoginAssertion(t, privateKey, uid, credentialID, challenge, scenario.rp, scenario.origin, scenario.flags, 2)}
+				Credential: deviceLoginAssertion(t, privateKey, uid, credentialID, challenge, scenario.rp, scenario.origin, scenario.flags, 3)}
+			expectError(jsonRequest("passkey/finish", finish), 401, "invalid_credentials")
+			expectError(jsonRequest("passkey/finish", finish), 400, "invalid_grant")
+		})
+	}
+	for _, scenario := range []struct {
+		name, identifier string
+		handle           uuid.UUID
+		credential       []byte
+		wrongChallenge   bool
+	}{
+		{"discoverable_missing_handle", "", uuid.Nil, credentialID, false},
+		{"named_wrong_handle", "reader", uuid.New(), credentialID, false},
+		{"named_unknown_credential", "reader", uuid.Nil, []byte("not-an-owned-credential"), false},
+		{"named_wrong_challenge", "reader", uuid.Nil, credentialID, true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			grant := newGrant(ibookDeviceClientID, scopes)
+			sessionID, testChallenge, _ := start(grant, scenario.identifier)
+			if scenario.wrongChallenge {
+				testChallenge = challenge
+			}
+			finish := web.DevicePasskeyFinish{DeviceLoginGrant: grant, SessionID: sessionID,
+				Credential: deviceLoginAssertion(t, privateKey, scenario.handle, scenario.credential, testChallenge, "oxwald.ru", adapter.ibookPasskeyOrigin, 0x05, 3)}
 			expectError(jsonRequest("passkey/finish", finish), 401, "invalid_credentials")
 			expectError(jsonRequest("passkey/finish", finish), 400, "invalid_grant")
 		})
 	}
 	grant = newGrant(ibookDeviceClientID, scopes)
-	sessionID, challenge = start(grant, "reader")
+	sessionID, challenge, _ = start(grant, "reader")
 	if _, err := pool.Exec(ctx, `UPDATE device_passkey_ceremonies SET expires_at = NOW() - INTERVAL '1 second' WHERE device_code_hash = $1`, auth.HashToken(grant.DeviceCode)); err != nil {
 		t.Fatal(err)
 	}
 	expectError(jsonRequest("passkey/finish", web.DevicePasskeyFinish{DeviceLoginGrant: grant, SessionID: sessionID,
-		Credential: deviceLoginAssertion(t, privateKey, uid, credentialID, challenge, "oxwald.ru", adapter.ibookPasskeyOrigin, 0x05, 2)}), 400, "expired_token")
+		Credential: deviceLoginAssertion(t, privateKey, uid, credentialID, challenge, "oxwald.ru", adapter.ibookPasskeyOrigin, 0x05, 3)}), 400, "expired_token")
 	wrongClient := newGrant("other.client", scopes)
 	wrongClient.ClientID = ibookDeviceClientID
 	expectError(jsonRequest("passkey/start", web.DevicePasskeyStart{DeviceLoginGrant: wrongClient}), 400, "invalid_grant")
@@ -278,15 +366,19 @@ VALUES ($1, $2, NOW())`, uid, []byte(totpSetup.Secret)); err != nil {
 	var links []struct {
 		Relations []string `json:"relation"`
 		Target    struct {
+			Namespace    string   `json:"namespace"`
 			Package      string   `json:"package_name"`
 			Fingerprints []string `json:"sha256_cert_fingerprints"`
+			Site         string   `json:"site"`
 		} `json:"target"`
 	}
-	if asset.Code != 200 || json.Unmarshal(asset.Body.Bytes(), &links) != nil || len(links) != 2 ||
+	if asset.Code != 200 || json.Unmarshal(asset.Body.Bytes(), &links) != nil || len(links) != 3 ||
 		links[0].Target.Package != "ru.oxwald.pass" || len(links[0].Relations) != 2 ||
 		links[1].Target.Package != "ru.oxwald.oxwaldibook" || len(links[1].Relations) != 1 ||
 		links[1].Relations[0] != "delegate_permission/common.get_login_creds" || len(links[1].Target.Fingerprints) != 1 ||
-		strings.ReplaceAll(strings.ToLower(links[1].Target.Fingerprints[0]), ":", "") != config.DefaultIBookAndroidSHA256 {
+		strings.ReplaceAll(strings.ToLower(links[1].Target.Fingerprints[0]), ":", "") != config.DefaultIBookAndroidSHA256 ||
+		links[2].Target.Namespace != "web" || links[2].Target.Site != "https://oxwald.ru" ||
+		!slices.Equal(links[2].Relations, []string{"delegate_permission/common.get_login_creds"}) {
 		t.Fatalf("unexpected Android asset links: %s", asset.Body.String())
 	}
 }
@@ -337,12 +429,15 @@ func deviceLoginAssertion(t *testing.T, privateKey ed25519.PrivateKey, userID uu
 	authData := binary.BigEndian.AppendUint32(append(rpHash[:], flags), counter)
 	clientHash := sha256.Sum256(clientData)
 	signature := ed25519.Sign(privateKey, append(bytes.Clone(authData), clientHash[:]...))
+	response := map[string]string{
+		"clientDataJSON": encode(clientData), "authenticatorData": encode(authData), "signature": encode(signature),
+	}
+	if userID != uuid.Nil {
+		response["userHandle"] = encode(userID[:])
+	}
 	assertion, err := json.Marshal(map[string]any{
 		"id": encode(credentialID), "rawId": encode(credentialID), "type": "public-key",
-		"response": map[string]string{
-			"clientDataJSON": encode(clientData), "authenticatorData": encode(authData),
-			"signature": encode(signature), "userHandle": encode(userID[:]),
-		},
+		"response": response,
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -107,6 +107,10 @@ func runServe(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
 	}
+	releaseTrust, err := apps.ParseReleaseTrust(cfg.AppReleaseTrustJSON)
+	if err != nil {
+		return err
+	}
 
 	pool, err := db.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
@@ -190,7 +194,6 @@ func runServe(ctx context.Context) error {
 	)
 
 	appsStore := apps.NewPGStore(pool)
-	appsSvc := apps.NewService(appsStore, apps.WithBlobStore(blobStore, cfg.IssuerURL+"/releases"))
 
 	pulseStore := pulse.NewPGStore(pool)
 	pulsePruner := pulse.NewPruner(pulseStore, pulse.QuotaDefaults{
@@ -233,6 +236,21 @@ func runServe(ctx context.Context) error {
 		ecosystem.WithNotifyActionDispatcher(registrationReviewDispatcher(adapter)),
 	)
 	adapter.registrationNotify = notifySvc
+	appsSvc := apps.NewService(
+		appsStore,
+		apps.WithBlobStore(blobStore, cfg.IssuerURL+"/releases"),
+		apps.WithReleaseTrust(releaseTrust, func(ctx context.Context) bool {
+			caller, ok := ecosystem.CallerFromContext(ctx)
+			return ok && caller.IsOwner
+		}),
+		apps.WithReleaseNoticeDelivery(func(ctx context.Context, notice apps.ReleaseNotice) {
+			notifySvc.DeliverStoredNotification(ctx, ecosystem.NotificationRecord{
+				ID: notice.ID, UserID: notice.UserID, AppID: notice.AppID,
+				Title: notice.Title, Body: notice.Body, Priority: "NORMAL", CollapseKey: notice.CollapseKey,
+				CreatedAt: notice.PublishedAt, DeliveredAt: &notice.PublishedAt,
+			})
+		}),
+	)
 	activitySvc := ecosystem.NewActivityService(ecoStore)
 	actionSvc := ecosystem.NewActionService(ecoStore, ecosystem.WithActionNotifyService(notifySvc))
 

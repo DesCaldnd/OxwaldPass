@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:oxwald_design/oxwald_design.dart';
 
 import '../core/pass_api.dart';
+import '../core/updates/companion_updater.dart';
 import '../core/updates/release_updater.dart';
 import 'hub_catalog.dart';
 import 'hub_home.dart';
@@ -37,6 +38,8 @@ class HubShell extends StatefulWidget {
     required this.installedVersion,
     required this.onLogout,
     this.screens = const {},
+    this.companionUpdater,
+    this.feedBuilder,
     this.profileBuilder,
     this.onApproveSignIn,
     this.onOpenDropzone,
@@ -48,6 +51,8 @@ class HubShell extends StatefulWidget {
   final Future<String> Function() installedVersion;
   final Future<void> Function() onLogout;
   final Map<HubDestination, WidgetBuilder> screens;
+  final CompanionUpdater? companionUpdater;
+  final Widget Function(BuildContext, VoidCallback openUpdates)? feedBuilder;
   final Widget Function(
     BuildContext,
     VoidCallback openUpdates,
@@ -128,7 +133,9 @@ class _HubShellState extends State<HubShell> {
         HubDestination.feed,
         HubDestination.devices,
       ])
-        if (widget.screens.containsKey(section)) section,
+        if (widget.screens.containsKey(section) ||
+            section == HubDestination.feed && widget.feedBuilder != null)
+          section,
       HubDestination.me,
       if (adminAvailable && expanded) HubDestination.admin,
     ];
@@ -171,10 +178,16 @@ class _HubShellState extends State<HubShell> {
               ]
             : null,
         body: _updatesOpen
-            ? UpdateCenter(controller: _updates)
+            ? UpdateCenter(
+                controller: _updates,
+                companion: widget.companionUpdater,
+              )
             : switch (selected) {
                 HubDestination.home => HubHome(
                   catalog: widget.catalog,
+                  openCompanionUpdates: widget.companionUpdater == null
+                      ? null
+                      : _openUpdates,
                   updateBanner: ListenableBuilder(
                     listenable: _updates,
                     builder: (context, _) {
@@ -214,6 +227,9 @@ class _HubShellState extends State<HubShell> {
                             : null,
                         onLogout: widget.onLogout,
                       ),
+                HubDestination.feed =>
+                  widget.feedBuilder?.call(context, _openUpdates) ??
+                      widget.screens[HubDestination.feed]!(context),
                 _ => widget.screens[selected]!(context),
               },
       ),

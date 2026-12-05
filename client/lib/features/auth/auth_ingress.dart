@@ -378,6 +378,9 @@ class _AuthIngressState extends State<AuthIngress> {
       '$root/${Uri.encodeComponent(id)}',
       body: {'approved': approved == true},
     );
+    if (!mounted || widget.api.session.value?.sessionId != session.sessionId) {
+      return null;
+    }
     final code = completion['authorization_code'];
     return (
       code: approved == true && code is String && code.isNotEmpty ? code : null,

@@ -41,6 +41,25 @@ open class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "installApk" -> installApk(call.argument("path"), result)
                     "canInstallApk" -> result.success(canInstallApk())
+                    "companionBuildNumber" -> {
+                        try {
+                            result.success(CompanionApkVerifier(packageManager).installedBuild())
+                        } catch (_: SecurityException) {
+                            result.error("untrusted_companion", null, null)
+                        }
+                    }
+                    "verifyCompanionRelease" -> result.success(
+                        CompanionApkVerifier(packageManager).verifyRelease(
+                            getString(R.string.ibook_release_rsa_spki),
+                            call.argument<ByteArray>("digest"),
+                            call.argument<ByteArray>("signature")
+                        )
+                    )
+                    "installCompanionApk" -> installApk(
+                        call.argument("path"), result,
+                        companionBuild = call.argument<Number>("build")?.toLong() ?: 0L,
+                        companionVersion = call.argument<String>("version") ?: ""
+                    )
                     else -> result.notImplemented()
                 }
             }
@@ -152,7 +171,10 @@ open class MainActivity : FlutterActivity() {
     private fun canInstallApk(): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls()
 
-    private fun installApk(path: String?, result: MethodChannel.Result) {
+    private fun installApk(
+        path: String?, result: MethodChannel.Result,
+        companionBuild: Long? = null, companionVersion: String? = null
+    ) {
         if (path == null) {
             result.error("invalid_update", "Missing APK path", null)
             return
@@ -164,6 +186,12 @@ open class MainActivity : FlutterActivity() {
                 !apk.isFile || !apk.name.endsWith(".apk", ignoreCase = true)
             ) {
                 result.error("invalid_update", "APK must be in the private updates cache", null)
+                return
+            }
+            if (companionBuild != null &&
+                !CompanionApkVerifier(packageManager).allows(apk, companionBuild, companionVersion)
+            ) {
+                result.error("untrusted_companion", null, null)
                 return
             }
             if (!canInstallApk()) {
@@ -199,12 +227,23 @@ open class MainActivity : FlutterActivity() {
 
 class SsoActivity : MainActivity() {
     private var requestState: String? = null
+    private var requestCaller: String? = null
+
+    private fun isTrustedCaller(caller: String): Boolean {
+        if (caller == CompanionApkVerifier.IBOOK_PACKAGE) {
+            return try {
+                CompanionApkVerifier(packageManager).installedBuild() > 0
+            } catch (_: SecurityException) {
+                false
+            }
+        }
+        return caller.startsWith("ru.oxwald.") &&
+            packageManager.checkSignatures(packageName, caller) == PackageManager.SIGNATURE_MATCH
+    }
 
     override fun ssoEvent(intent: Intent): Map<String, Any?>? {
         val caller = callingPackage
-        if (caller == null || !caller.startsWith("ru.oxwald.") ||
-            packageManager.checkSignatures(packageName, caller) != PackageManager.SIGNATURE_MATCH
-        ) {
+        if (caller == null || !isTrustedCaller(caller) || requestState != null) {
             finish()
             return null
         }
@@ -223,7 +262,16 @@ class SsoActivity : MainActivity() {
             finish()
             return null
         }
+        val fromIBook = caller == CompanionApkVerifier.IBOOK_PACKAGE
+        if (fromIBook != (clientId == IBOOK_CLIENT) ||
+            fromIBook && (!IBOOK_STATE.matches(state) || scopes.size != IBOOK_SCOPES.size ||
+                scopes.toSet() != IBOOK_SCOPES)
+        ) {
+            finish()
+            return null
+        }
         requestState = state
+        requestCaller = caller
         return mapOf(
             "type" to "sso",
             "client_id" to clientId,
@@ -236,19 +284,29 @@ class SsoActivity : MainActivity() {
     }
 
     override fun completeSso(state: String?, code: String?): Boolean {
-        if (state == null || state != requestState) return false
+        val caller = requestCaller
+        if (state == null || state != requestState || caller == null ||
+            callingPackage != caller || !isTrustedCaller(caller)
+        ) return false
         requestState = null
+        requestCaller = null
         if (code.isNullOrBlank()) {
             setResult(RESULT_CANCELED)
         } else {
             setResult(
                 RESULT_OK,
-                Intent().putExtra("authorization_code", code)
+                Intent().setPackage(caller).putExtra("authorization_code", code)
                     .putExtra("state", state)
                     .putExtra("redirect_uri", "oxwald-sso://android"),
             )
         }
         finish()
         return true
+    }
+
+    private companion object {
+        const val IBOOK_CLIENT = "oxwald.ibook"
+        val IBOOK_STATE = Regex("[A-Za-z0-9_-]{32}")
+        val IBOOK_SCOPES = setOf("openid", "profile", "email")
     }
 }

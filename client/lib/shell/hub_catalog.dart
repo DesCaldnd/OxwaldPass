@@ -89,7 +89,13 @@ class PassHubCatalog implements HubCatalog {
     if (app.appId != card.appId) return false;
     final appUri = _appUri(app);
     final cardUri = Uri.tryParse(card.deepLink);
-    if (appUri == null || cardUri?.scheme != appUri.scheme) return false;
+    if (appUri == null ||
+        cardUri == null ||
+        cardUri.scheme != appUri.scheme ||
+        cardUri.userInfo.isNotEmpty ||
+        cardUri.hasPort) {
+      return false;
+    }
     if (Platform.isAndroid) {
       final package = app.androidPackage;
       if (!_packagePattern.hasMatch(package)) return false;
@@ -99,7 +105,7 @@ class PassHubCatalog implements HubCatalog {
           }) ??
           false;
     }
-    return launchUrl(cardUri!, mode: LaunchMode.externalApplication);
+    return launchUrl(cardUri, mode: LaunchMode.externalApplication);
   }
 
   Future<bool> _androidApp(String method, AppManifest app) async {

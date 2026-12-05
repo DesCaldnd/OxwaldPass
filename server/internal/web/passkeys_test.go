@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -16,6 +17,59 @@ type passkeyWebFake struct {
 }
 
 func (*passkeyWebFake) AndroidPasskeyFingerprint() string { return "11:22:33" }
+
+type ibookAssetLinksTestBackend struct{ *passkeyWebFake }
+
+func (*ibookAssetLinksTestBackend) IBookPasskeyFingerprint() string { return "44:55:66" }
+
+func TestDigitalAssetLinksUseConfiguredHTTPSOrigin(t *testing.T) {
+	const relation = "delegate_permission/common.get_login_creds"
+	backend := &ibookAssetLinksTestBackend{&passkeyWebFake{fakeBackend: &fakeBackend{}}}
+	for _, tc := range []struct{ issuer, site string }{
+		{"https://OXWALD.example:443/pass", "https://oxwald.example"},
+		{"https://oxwald.example:9443/pass", "https://oxwald.example:9443"},
+		{"http://oxwald.example/pass", ""},
+	} {
+		t.Run(tc.issuer, func(t *testing.T) {
+			handler, err := NewHandler(Dependencies{Auth: backend, Admin: backend, Pulse: backend, IssuerURL: tc.issuer})
+			if err != nil {
+				t.Fatal(err)
+			}
+			req := httptest.NewRequest(http.MethodGet, "https://unexpected.example/.well-known/assetlinks.json", nil)
+			req.Header.Set("X-Forwarded-Host", "forwarded.example")
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			var links []struct {
+				Relations []string `json:"relation"`
+				Target    struct {
+					Namespace    string   `json:"namespace"`
+					Package      string   `json:"package_name"`
+					Fingerprints []string `json:"sha256_cert_fingerprints"`
+					Site         string   `json:"site"`
+				} `json:"target"`
+			}
+			if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &links) != nil || len(links) < 2 {
+				t.Fatalf("asset links: %d %s", rec.Code, rec.Body)
+			}
+			if links[0].Target.Namespace != "android_app" || links[0].Target.Package != "ru.oxwald.pass" ||
+				!slices.Equal(links[0].Target.Fingerprints, []string{"11:22:33"}) ||
+				!slices.Equal(links[0].Relations, []string{relation, "delegate_permission/common.handle_all_urls"}) ||
+				links[1].Target.Namespace != "android_app" || links[1].Target.Package != "ru.oxwald.oxwaldibook" ||
+				!slices.Equal(links[1].Target.Fingerprints, []string{"44:55:66"}) || !slices.Equal(links[1].Relations, []string{relation}) {
+				t.Fatal("existing Android associations changed")
+			}
+			if tc.site == "" {
+				if len(links) != 2 {
+					t.Fatal("insecure issuer unexpectedly published a site association")
+				}
+				return
+			}
+			if len(links) != 3 || links[2].Target.Namespace != "web" || links[2].Target.Site != tc.site || !slices.Equal(links[2].Relations, []string{relation}) {
+				t.Fatalf("incorrect configured web association (%s): %s", tc.site, rec.Body)
+			}
+		})
+	}
+}
 
 func (*passkeyWebFake) BeginPasskeyLogin(_ context.Context, identifier string) (*PasskeyCeremony, error) {
 	if identifier != "sample" {

@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:oxwald_design/oxwald_design.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/updates/release_updater.dart';
+import '../core/updates/companion_updater.dart';
 
 class UpdateController extends ChangeNotifier {
   UpdateController(this._updater, this._installedVersion);
@@ -96,9 +99,10 @@ class UpdateController extends ChangeNotifier {
 }
 
 class UpdateCenter extends StatelessWidget {
-  const UpdateCenter({super.key, required this.controller});
+  const UpdateCenter({super.key, required this.controller, this.companion});
 
   final UpdateController controller;
+  final CompanionUpdater? companion;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -138,11 +142,160 @@ class UpdateCenter extends StatelessWidget {
                   isLoading: controller.checking,
                 ),
               ],
+              if (companion case final updater?) ...[
+                const SizedBox(height: OxwaldSpacing.s16),
+                _CompanionUpdatePanel(updater: updater),
+              ],
             ],
           ),
         ),
       );
     },
+  );
+}
+
+class _CompanionUpdatePanel extends StatefulWidget {
+  const _CompanionUpdatePanel({required this.updater});
+
+  final CompanionUpdater updater;
+
+  @override
+  State<_CompanionUpdatePanel> createState() => _CompanionUpdatePanelState();
+}
+
+class _CompanionUpdatePanelState extends State<_CompanionUpdatePanel>
+    with WidgetsBindingObserver {
+  CompanionUpdate? _update;
+  String? _message;
+  bool _checking = false;
+  bool _installing = false;
+  bool _installerOpened = false;
+  bool _needsPermission = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_check());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _installerOpened) {
+      unawaited(_check());
+    }
+  }
+
+  Future<void> _check() async {
+    if (_checking || _installing) return;
+    setState(() {
+      _checking = true;
+      _message = null;
+    });
+    CompanionUpdate? update;
+    String? message;
+    try {
+      update = await widget.updater.checkForUpdate();
+    } on UpdateException catch (error) {
+      message = error.message;
+    } on PlatformException catch (error) {
+      message = error.code == 'untrusted_companion'
+          ? 'Установленная копия OxwaldIBook имеет другую подпись.'
+          : 'Не удалось определить установленную версию OxwaldIBook.';
+    } on Exception {
+      message = 'Не удалось проверить обновления OxwaldIBook.';
+    }
+    if (!mounted) return;
+    setState(() {
+      _update = update;
+      _message = message;
+      _needsPermission = false;
+      _installerOpened = false;
+      _checking = false;
+    });
+  }
+
+  Future<void> _install(CompanionUpdate update) async {
+    setState(() {
+      _installing = true;
+      _message = null;
+      _needsPermission = false;
+    });
+    String? message;
+    var needsPermission = false;
+    var installerOpened = false;
+    try {
+      await widget.updater.install(update);
+      installerOpened = true;
+      message =
+          'Подпись и SHA-256 проверены. Завершите установку в системном окне.';
+    } on UpdateException catch (error) {
+      message = error.message;
+    } on PlatformException catch (error) {
+      needsPermission = error.code == 'install_permission_required';
+      message = switch (error.code) {
+        'install_permission_required' =>
+          'Разрешите установку из OxwaldPass в Android и нажмите «Продолжить установку».',
+        'untrusted_companion' =>
+          'Пакет, версия или подпись APK OxwaldIBook не совпадают.',
+        _ => 'Не удалось открыть установщик Android.',
+      };
+    } on Exception {
+      message = 'Не удалось загрузить обновление OxwaldIBook.';
+    }
+    if (!mounted) return;
+    setState(() {
+      _message = message;
+      _needsPermission = needsPermission;
+      _installerOpened = installerOpened;
+      _installing = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => OxwaldCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: OxwaldSpacing.s8,
+      children: [
+        Text('OxwaldIBook', style: context.oxText.titleMedium),
+        if (_update case final update?) ...[
+          Text('Версия ${update.version}', style: context.oxText.caption),
+          if (update.notes.trim().isNotEmpty)
+            Text(
+              update.notes.trim(),
+              maxLines: 5,
+              overflow: TextOverflow.ellipsis,
+            ),
+          OxwaldButton(
+            label: _needsPermission
+                ? 'Продолжить установку'
+                : update.installed
+                ? 'Обновить OxwaldIBook'
+                : 'Установить OxwaldIBook',
+            icon: Icons.download_rounded,
+            isLoading: _installing,
+            onPressed: _checking || _installing ? null : () => _install(update),
+          ),
+        ] else if (!_checking && _message == null)
+          const Text('Новых релизов OxwaldIBook нет.'),
+        if (_message case final message?)
+          Semantics(liveRegion: true, child: Text(message)),
+        OxwaldButton(
+          label: 'Проверить OxwaldIBook',
+          variant: OxwaldButtonVariant.tonal,
+          icon: Icons.refresh_rounded,
+          isLoading: _checking,
+          onPressed: _installing ? null : _check,
+        ),
+      ],
+    ),
   );
 }
 

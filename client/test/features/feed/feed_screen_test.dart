@@ -70,17 +70,60 @@ class _Data implements FeedDataSource {
   }
 }
 
-Future<void> _show(WidgetTester tester, _Data source) async {
+Future<void> _show(
+  WidgetTester tester,
+  _Data source, {
+  VoidCallback? openUpdates,
+}) async {
   await tester.pumpWidget(
     MaterialApp(
       theme: OxwaldTheme.dark(accent: OxwaldAccents.id),
-      home: Scaffold(body: FeedScreen.withSource(source: source)),
+      home: Scaffold(
+        body: FeedScreen.withSource(source: source, openUpdates: openUpdates),
+      ),
     ),
   );
   await tester.pumpAndSettle();
 }
 
 void main() {
+  testWidgets(
+    'a reserved IBook release notice opens only the local update center',
+    (tester) async {
+      final source = _Data();
+      var navigations = 0;
+      await _show(tester, source, openUpdates: () => navigations++);
+      source.stream.add(
+        proto.Notification(
+          notificationId: 'imitation',
+          appId: 'other',
+          collapseKey: 'app-release:oxwald.ibook:android:1.2.1',
+          title: 'Постороннее уведомление',
+        ),
+      );
+      source.stream.add(
+        proto.Notification(
+          notificationId: 'ibook-release',
+          appId: 'oxwald.ibook',
+          collapseKey: 'app-release:oxwald.ibook:android:1.2.1',
+          title: 'Доступен OxwaldIBook 1.2.1',
+        ),
+      );
+      await tester.pumpAndSettle();
+      final action = find.text('Центр обновлений');
+      expect(action, findsOneWidget);
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      expect(navigations, 1);
+      expect(source.read, ['ibook-release']);
+      expect(source.opened, isEmpty);
+      expect(source.executed, isEmpty);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await source.stream.close();
+    },
+  );
+
   test(
     'builds a deep link only for declared app actions and valid payloads',
     () {

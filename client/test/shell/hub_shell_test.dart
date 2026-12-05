@@ -115,6 +115,30 @@ Future<void> _render(
 }
 
 void main() {
+  testWidgets('resuming the hub activates Continue after app installation', (
+    tester,
+  ) async {
+    final catalog = _CatalogFixture()..appInstalled = false;
+    await _render(
+      tester,
+      size: const Size(390, 844),
+      catalog: catalog,
+      hasUpdate: false,
+    );
+    expect(find.text('Не установлено'), findsOneWidget);
+    await tester.tap(find.text('Продолжить книгу'));
+    expect(catalog.launches, isEmpty);
+
+    catalog.appInstalled = true;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('Не установлено'), findsNothing);
+    await tester.tap(find.text('Продолжить книгу'));
+    await tester.pumpAndSettle();
+    expect(catalog.launches, ['oxwald-player://open/book/7']);
+  });
+
   testWidgets(
     'phone opens the update center from the home banner and returns',
     (tester) async {

@@ -132,6 +132,35 @@ kubectl -n oxwaldpass patch cronjob oxwaldpass-release-deployer \
   --type=merge -p '{"spec":{"suspend":true}}'
 ```
 
+## OxwaldIBook release trust
+
+Use the base64 DER SubjectPublicKeyInfo of OxwaldIBook's existing RSA-4096
+Android signing certificate. The anchor in the OxwaldIBook repository is
+`ecosystem/oxwaldibook-android-release-spki.b64`. The Android clients pin this
+public key in their source. Configure the same value in the
+`APP_RELEASE_TRUST_JSON` entry of the `oxwaldpass-app-releases` ConfigMap in the
+`oxwaldpass` namespace.
+
+```json
+{
+  "oxwald.ibook": {
+    "ANDROID": {
+      "rsa_public_key_der": "<base64 DER SPKI RSA-4096>",
+      "download_url": "https://github.com/DesCaldnd/OxwaldIBook/releases/download/v{version}/OxwaldIBook-android.apk"
+    }
+  }
+}
+```
+
+The Deployment references that ConfigMap as an optional input. On an existing
+installation, add the ConfigMap reference to the running Deployment during the
+rollout while preserving the deployed image. Automatic reconciliation changes
+the container image and keeps the configured environment. A new Pod reads the
+current ConfigMap value. Without the release key configuration, the server
+keeps OxwaldPass self-updates available and companion releases are disabled.
+OxwaldIBookCI uses its existing Android signing keystore to sign the raw
+APK SHA-256 digest and publishes the 512-byte signature beside the APK.
+
 ## ntfy topics
 
 Use `https://oxwald.ru/ntfy` as the subscriber endpoint. Traefik strips that
