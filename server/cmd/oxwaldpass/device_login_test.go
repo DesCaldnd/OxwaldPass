@@ -366,15 +366,19 @@ VALUES ($1, $2, NOW())`, uid, []byte(totpSetup.Secret)); err != nil {
 	var links []struct {
 		Relations []string `json:"relation"`
 		Target    struct {
+			Namespace    string   `json:"namespace"`
 			Package      string   `json:"package_name"`
 			Fingerprints []string `json:"sha256_cert_fingerprints"`
+			Site         string   `json:"site"`
 		} `json:"target"`
 	}
-	if asset.Code != 200 || json.Unmarshal(asset.Body.Bytes(), &links) != nil || len(links) != 2 ||
+	if asset.Code != 200 || json.Unmarshal(asset.Body.Bytes(), &links) != nil || len(links) != 3 ||
 		links[0].Target.Package != "ru.oxwald.pass" || len(links[0].Relations) != 2 ||
 		links[1].Target.Package != "ru.oxwald.oxwaldibook" || len(links[1].Relations) != 1 ||
 		links[1].Relations[0] != "delegate_permission/common.get_login_creds" || len(links[1].Target.Fingerprints) != 1 ||
-		strings.ReplaceAll(strings.ToLower(links[1].Target.Fingerprints[0]), ":", "") != config.DefaultIBookAndroidSHA256 {
+		strings.ReplaceAll(strings.ToLower(links[1].Target.Fingerprints[0]), ":", "") != config.DefaultIBookAndroidSHA256 ||
+		links[2].Target.Namespace != "web" || links[2].Target.Site != "https://oxwald.ru" ||
+		!slices.Equal(links[2].Relations, []string{"delegate_permission/common.get_login_creds"}) {
 		t.Fatalf("unexpected Android asset links: %s", asset.Body.String())
 	}
 }

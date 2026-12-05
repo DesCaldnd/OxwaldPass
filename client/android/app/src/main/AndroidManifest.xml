@@ -55,6 +55,7 @@
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:windowSoftInputMode="adjustResize">
+            <meta-data android:name="ru.oxwald.pass.IBOOK_SSO_V1" android:value="true" />
             <intent-filter>
                 <action android:name="ru.oxwald.pass.ACTION_SSO_AUTH" />
                 <category android:name="android.intent.category.DEFAULT" />

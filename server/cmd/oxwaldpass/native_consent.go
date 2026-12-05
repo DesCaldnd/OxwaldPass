@@ -16,12 +16,14 @@ import (
 	"github.com/google/uuid"
 )
 
+const androidBrokerRedirect = "oxwald-sso://android"
+
 func (a *webAdapter) BeginNativeConsent(ctx context.Context, userID, sessionID string, req web.NativeConsentRequest) (*web.ConsentChallenge, error) {
 	digest, err := base64.RawURLEncoding.Strict().DecodeString(req.CodeChallenge)
 	if err != nil || len(digest) != 32 || req.CodeChallengeMethod != "S256" {
 		return nil, fmt.Errorf("%w: PKCE S256 code challenge is required", web.ErrInvalidInput)
 	}
-	broker := req.RedirectURI == "oxwald-sso://android" || req.RedirectURI == "oxwald-sso://desktop"
+	broker := req.RedirectURI == androidBrokerRedirect || req.RedirectURI == "oxwald-sso://desktop"
 	redirect, redirectErr := url.Parse(req.RedirectURI)
 	if !broker && (redirectErr != nil || redirect.Scheme != "https" || redirect.Host == "" ||
 		redirect.User != nil || redirect.Fragment != "") {
@@ -39,6 +41,15 @@ func (a *webAdapter) BeginNativeConsent(ctx context.Context, userID, sessionID s
 	}
 	if (broker && app.Tier != oidc.TierEcosystem) || !slices.Contains(app.RedirectURIs, req.RedirectURI) {
 		return nil, web.ErrForbidden
+	}
+	if app.AppID == ibookDeviceClientID && req.RedirectURI == androidBrokerRedirect {
+		if app.ClientSecretHash != "" {
+			return nil, web.ErrForbidden
+		}
+		if len(req.Scopes) != 3 || !slices.Contains(req.Scopes, "openid") ||
+			!slices.Contains(req.Scopes, "profile") || !slices.Contains(req.Scopes, "email") {
+			return nil, fmt.Errorf("%w: Android OxwaldIBook consent requires openid, profile and email", web.ErrInvalidInput)
+		}
 	}
 	scopes := req.Scopes
 	if len(scopes) == 0 {

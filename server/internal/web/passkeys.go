@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 )
 
@@ -175,18 +176,29 @@ func (h *Handler) handlePasskeyRevoke(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) handleDigitalAssetLinks(w http.ResponseWriter, r *http.Request) {
-	links := make([]map[string]any, 0, 2)
+	const shareCredentials = "delegate_permission/common.get_login_creds"
+	links := make([]map[string]any, 0, 3)
 	if backend, ok := h.deps.Auth.(PasskeyBackend); ok && backend.AndroidPasskeyFingerprint() != "" {
 		links = append(links, androidAssetLink("ru.oxwald.pass", backend.AndroidPasskeyFingerprint(),
-			"delegate_permission/common.get_login_creds", "delegate_permission/common.handle_all_urls"))
+			shareCredentials, "delegate_permission/common.handle_all_urls"))
 	}
 	if backend, ok := h.deps.Auth.(interface{ IBookPasskeyFingerprint() string }); ok && backend.IBookPasskeyFingerprint() != "" {
 		links = append(links, androidAssetLink("ru.oxwald.oxwaldibook", backend.IBookPasskeyFingerprint(),
-			"delegate_permission/common.get_login_creds"))
+			shareCredentials))
 	}
 	if len(links) == 0 {
 		http.NotFound(w, r)
 		return
+	}
+	// An Android app including this statement list also needs the HTTPS site
+	// itself in the credential-sharing group. Never derive it from request headers.
+	issuer, err := url.Parse(h.deps.IssuerURL)
+	if err == nil && issuer.Scheme == "https" && issuer.Hostname() != "" && issuer.User == nil {
+		origin := url.URL{Scheme: issuer.Scheme, Host: strings.TrimSuffix(strings.ToLower(issuer.Host), ":443")}
+		links = append(links, map[string]any{
+			"relation": []string{shareCredentials},
+			"target":   map[string]string{"namespace": "web", "site": origin.String()},
+		})
 	}
 	w.Header().Set("Cache-Control", "public, max-age=300")
 	writeJSON(w, http.StatusOK, links)

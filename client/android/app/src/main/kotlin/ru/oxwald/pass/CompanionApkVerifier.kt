@@ -66,11 +66,11 @@ internal class CompanionApkVerifier(private val packages: PackageManager) {
     private fun versionCode(info: PackageInfo): Long =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else info.versionCode.toLong()
 
-    private companion object {
+    companion object {
         const val IBOOK_PACKAGE = "ru.oxwald.oxwaldibook"
-        const val IBOOK_CERTIFICATE = "99167af34c5994925f657e7578d4be859fd19d31c14defcb516e99bc3b002f30"
+        private const val IBOOK_CERTIFICATE = "99167af34c5994925f657e7578d4be859fd19d31c14defcb516e99bc3b002f30"
         @Suppress("DEPRECATION")
-        val signingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        private val signingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             PackageManager.GET_SIGNING_CERTIFICATES
         } else {
             PackageManager.GET_SIGNATURES
