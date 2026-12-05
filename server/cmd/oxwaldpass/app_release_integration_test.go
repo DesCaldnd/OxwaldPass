@@ -170,7 +170,7 @@ func TestAppReleaseNoticesPostgres(t *testing.T) {
 	feed := ecosystem.NewPGStore(pool)
 	setPushTopic := func(sessionID uuid.UUID, topic string) {
 		t.Helper()
-		if _, err := pool.Exec(ctx, "UPDATE sessions SET release_push_topic = $2 WHERE id = $1", sessionID, topic); err != nil {
+		if _, err := pool.Exec(ctx, "UPDATE sessions SET release_fcm_token = $2 WHERE id = $1", sessionID, topic); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -182,7 +182,7 @@ func TestAppReleaseNoticesPostgres(t *testing.T) {
 	setPushTopic(insertSession(unbound, builtinPassAppID, unboundDevice, true), fallbackTopic)
 	for userID, wantTopic := range map[uuid.UUID]string{first: boundTopic, unbound: fallbackTopic} {
 		got, err := feed.ListUserReleasePushSubscriptions(ctx, userID, appID)
-		if err != nil || len(got) != 1 || got[0].Topic != wantTopic {
+		if err != nil || len(got) != 1 || got[0].Token != wantTopic {
 			t.Fatalf("release subscription mismatch: %v %v", got, err)
 		}
 	}

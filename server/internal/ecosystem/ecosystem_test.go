@@ -118,6 +118,20 @@ func (m *memEcoStore) ListUserReleasePushSubscriptions(_ context.Context, userID
 	return append([]ReleasePushSubscription(nil), m.releasePushSubscriptions[userID]...), nil
 }
 
+func (m *memEcoStore) ClearReleasePushSubscription(_ context.Context, subscription ReleasePushSubscription) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for userID, subs := range m.releasePushSubscriptions {
+		for i, sub := range subs {
+			if sub == subscription {
+				m.releasePushSubscriptions[userID] = append(subs[:i], subs[i+1:]...)
+				return nil
+			}
+		}
+	}
+	return nil
+}
+
 func (m *memEcoStore) UpsertActivityCard(_ context.Context, rec ActivityCardRecord) (ActivityCardRecord, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

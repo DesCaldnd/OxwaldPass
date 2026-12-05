@@ -151,3 +151,23 @@ func TestLoadFromValidationErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestFirebaseConfigurationIsOptionalAndPaired(t *testing.T) {
+	config, err := LoadFrom(func(string) (string, bool) { return "", false })
+	if err != nil || config.FirebaseProjectID != "" || config.FirebaseCredentialsFile != "" {
+		t.Fatalf("unexpected default Firebase configuration: %v", err)
+	}
+	values := map[string]string{"FIREBASE_PROJECT_ID": " test-firebase-project "}
+	lookup := func(key string) (string, bool) {
+		v, ok := values[key]
+		return v, ok
+	}
+	if _, err := LoadFrom(lookup); err == nil {
+		t.Fatal("accepted incomplete Firebase configuration")
+	}
+	values["FIREBASE_CREDENTIALS_FILE"] = "/etc/firebase/service-account.json"
+	config, err = LoadFrom(lookup)
+	if err != nil || config.FirebaseProjectID != "test-firebase-project" || config.FirebaseCredentialsFile != values["FIREBASE_CREDENTIALS_FILE"] {
+		t.Fatalf("could not load paired Firebase configuration: %v", err)
+	}
+}

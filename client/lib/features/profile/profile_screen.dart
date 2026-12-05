@@ -110,9 +110,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       builder: (_) => AccountSettingsDialog(api: widget.api),
     );
     if (result != null && mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Пароль изменён.')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Пароль изменён.')));
     }
   }
 
@@ -293,10 +292,10 @@ class _ReleasePushTile extends StatelessWidget {
     builder: (context, state, _) => OxwaldListTile(
       title: 'Push об обновлениях',
       subtitle: switch (state) {
-        ReleasePushState.off => 'Нужен ntfy с сервером oxwald.ru/ntfy',
-        ReleasePushState.waiting => 'Подключение к ntfy…',
+        ReleasePushState.off => 'Доставка через Firebase Cloud Messaging',
+        ReleasePushState.waiting => 'Подключаем уведомления…',
         ReleasePushState.on => 'Включены',
-        ReleasePushState.failed => 'Проверьте сервер oxwald.ru/ntfy в ntfy',
+        ReleasePushState.failed => 'Проверьте сеть и сервисы Google Play',
       },
       leading: const OxwaldIconTile(icon: Icons.notifications_outlined),
       trailing: OxwaldSwitch(

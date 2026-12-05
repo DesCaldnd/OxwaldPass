@@ -1,0 +1,2 @@
+ALTER TABLE sessions
+    ADD COLUMN IF NOT EXISTS release_fcm_token TEXT NOT NULL DEFAULT '';

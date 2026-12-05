@@ -112,6 +112,10 @@ func runServe(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
 	}
+	releasePushClient, err := configuredReleasePushClient(ctx, cfg)
+	if err != nil {
+		return fmt.Errorf("init release push: %w", err)
+	}
 	releaseTrust, err := apps.ParseReleaseTrust(cfg.AppReleaseTrustJSON)
 	if err != nil {
 		return err
@@ -237,6 +241,7 @@ func runServe(ctx context.Context) error {
 	notifySvc := ecosystem.NewNotifyService(
 		ecoStore,
 		ecosystem.WithNtfyClient(ntfyClient),
+		ecosystem.WithReleasePushClient(releasePushClient),
 		ecosystem.WithNotifyBotFallback(notifyBotFallback),
 		ecosystem.WithNotifyActionDispatcher(registrationReviewDispatcher(adapter)),
 	)

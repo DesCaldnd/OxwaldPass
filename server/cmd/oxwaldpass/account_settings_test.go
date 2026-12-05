@@ -1,9 +1,6 @@
 package main
 
 import (
-	"crypto/ecdh"
-	"crypto/rand"
-	"encoding/base64"
 	"errors"
 	"testing"
 	"time"
@@ -87,39 +84,53 @@ func TestAccountSettingsPostgres(t *testing.T) {
 	if err := adapter.BindSessionDevice(ctx, userID.String(), session.SessionID, otherDeviceID.String()); !errors.Is(err, web.ErrForbidden) {
 		t.Fatalf("bound another user's device: %v", err)
 	}
-	const topic = "up1ab2CD3e4F-g"
-	const endpoint = "https://oxwald.ru/ntfy/" + topic + "?up=1"
-	privateKey, err := ecdh.P256().GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
+	const token = "test:registration-token"
+	if err := adapter.SetSessionReleasePushToken(ctx, userID.String(), session.SessionID, token); !errors.Is(err, web.ErrUnavailable) {
+		t.Fatalf("registered while Firebase is disabled: %v", err)
 	}
-	p256dh := base64.RawURLEncoding.EncodeToString(privateKey.PublicKey().Bytes())
-	authSecret := base64.RawURLEncoding.EncodeToString(make([]byte, 16))
-	if err := adapter.SetSessionReleasePushEndpoint(ctx, userID.String(), session.SessionID, endpoint, p256dh, authSecret); !errors.Is(err, web.ErrForbidden) {
-		t.Fatalf("registered endpoint without a bound device: %v", err)
+	adapter.cfg.FirebaseProjectID = "test-firebase-project"
+	if err := adapter.SetSessionReleasePushToken(ctx, userID.String(), session.SessionID, token); !errors.Is(err, web.ErrForbidden) {
+		t.Fatalf("registered token without a bound device: %v", err)
 	}
 	for range 2 {
 		if err := adapter.BindSessionDevice(ctx, userID.String(), session.SessionID, deviceID.String()); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := adapter.SetSessionReleasePushEndpoint(ctx, userID.String(), session.SessionID, endpoint, p256dh, authSecret); err != nil {
+	if err := adapter.SetSessionReleasePushToken(ctx, userID.String(), session.SessionID, token); err != nil {
 		t.Fatal(err)
 	}
-	if err := adapter.SetSessionReleasePushEndpoint(ctx, otherID.String(), session.SessionID, "", "", ""); !errors.Is(err, web.ErrForbidden) {
+	if err := adapter.SetSessionReleasePushToken(ctx, otherID.String(), session.SessionID, ""); !errors.Is(err, web.ErrForbidden) {
 		t.Fatalf("could clear another user's subscription: %v", err)
 	}
 	feed := ecosystem.NewPGStore(pool)
-	if topics, err := feed.ListUserReleasePushSubscriptions(ctx, userID, builtinPassAppID); err != nil || len(topics) != 1 || topics[0].Topic != topic {
+	if topics, err := feed.ListUserReleasePushSubscriptions(ctx, userID, builtinPassAppID); err != nil || len(topics) != 1 || topics[0].Token != token {
 		t.Fatalf("expected one Android subscription: %v %v", topics, err)
 	}
-	if err := adapter.SetSessionReleasePushEndpoint(ctx, userID.String(), session.SessionID, "", "", ""); err != nil {
+	if err := adapter.SetSessionReleasePushToken(ctx, userID.String(), session.SessionID, "malformed token"); !errors.Is(err, web.ErrInvalidInput) {
+		t.Fatalf("accepted malformed token: %v", err)
+	}
+	subscriptions, err := feed.ListUserReleasePushSubscriptions(ctx, userID, builtinPassAppID)
+	if err != nil || len(subscriptions) != 1 {
+		t.Fatalf("expected one Android subscription: %v %v", subscriptions, err)
+	}
+	const rotated = "test:rotated-registration-token"
+	if err := adapter.SetSessionReleasePushToken(ctx, userID.String(), session.SessionID, rotated); err != nil {
+		t.Fatal(err)
+	}
+	if err := feed.ClearReleasePushSubscription(ctx, subscriptions[0]); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := feed.ListUserReleasePushSubscriptions(ctx, userID, builtinPassAppID); err != nil || len(got) != 1 || got[0].Token != rotated {
+		t.Fatalf("stale FCM response removed the new token: %v %v", got, err)
+	}
+	if err := adapter.SetSessionReleasePushToken(ctx, userID.String(), session.SessionID, ""); err != nil {
 		t.Fatal(err)
 	}
 	if topics, err := feed.ListUserReleasePushSubscriptions(ctx, userID, builtinPassAppID); err != nil || len(topics) != 0 {
 		t.Fatalf("cleared subscription remains active: %v %v", topics, err)
 	}
-	if err := adapter.SetSessionReleasePushEndpoint(ctx, userID.String(), session.SessionID, endpoint, p256dh, authSecret); err != nil {
+	if err := adapter.SetSessionReleasePushToken(ctx, userID.String(), session.SessionID, token); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, "UPDATE devices SET revoked_at = NOW() WHERE id = $1", deviceID); err != nil {

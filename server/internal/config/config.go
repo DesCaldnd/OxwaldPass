@@ -37,6 +37,9 @@ type Config struct {
 	NtfyURL      string
 	NotifyBotURL string
 
+	FirebaseProjectID       string
+	FirebaseCredentialsFile string
+
 	DatabaseURL   string
 	HDDStorageDir string
 	RedisURL      string
@@ -95,6 +98,12 @@ func LoadFrom(lookup func(string) (string, bool)) (Config, error) {
 	}
 	if v, ok := lookup("NOTIFY_BOT_URL"); ok {
 		cfg.NotifyBotURL = strings.TrimSpace(v)
+	}
+	if v, ok := lookup("FIREBASE_PROJECT_ID"); ok {
+		cfg.FirebaseProjectID = strings.TrimSpace(v)
+	}
+	if v, ok := lookup("FIREBASE_CREDENTIALS_FILE"); ok {
+		cfg.FirebaseCredentialsFile = strings.TrimSpace(v)
 	}
 	if v, ok := lookup("DATABASE_URL"); ok {
 		cfg.DatabaseURL = strings.TrimSpace(v)
@@ -185,6 +194,9 @@ func (c Config) Validate() error {
 	}
 	if err := validateHTTPURL("NOTIFY_BOT_URL", c.NotifyBotURL); err != nil {
 		errs = append(errs, err)
+	}
+	if (c.FirebaseProjectID == "") != (c.FirebaseCredentialsFile == "") {
+		errs = append(errs, errors.New("FIREBASE_PROJECT_ID and FIREBASE_CREDENTIALS_FILE must be set together"))
 	}
 	if strings.TrimSpace(c.DatabaseURL) == "" {
 		errs = append(errs, errors.New("DATABASE_URL must not be empty"))

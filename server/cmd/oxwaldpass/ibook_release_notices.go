@@ -26,6 +26,10 @@ func runReconcileIBookReleaseNotices(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	releasePushClient, err := configuredReleasePushClient(ctx, cfg)
+	if err != nil {
+		return err
+	}
 	trust, err := apps.ParseReleaseTrust(cfg.AppReleaseTrustJSON)
 	if err != nil {
 		return err
@@ -36,7 +40,8 @@ func runReconcileIBookReleaseNotices(ctx context.Context, args []string) error {
 	}
 	defer pool.Close()
 	feed := ecosystem.NewNotifyService(ecosystem.NewPGStore(pool),
-		ecosystem.WithNtfyClient(ecosystem.NewNtfyClient(cfg.NtfyURL, nil)))
+		ecosystem.WithNtfyClient(ecosystem.NewNtfyClient(cfg.NtfyURL, nil)),
+		ecosystem.WithReleasePushClient(releasePushClient))
 	svc := apps.NewService(apps.NewPGStore(pool), apps.WithReleaseTrust(trust, nil),
 		apps.WithReleaseNoticeDelivery(releaseNoticeDelivery(feed)))
 	inserted, err := svc.ReconcileIBookReleaseNotices(ctx, args[0])

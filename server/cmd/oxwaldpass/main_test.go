@@ -385,7 +385,7 @@ func (*stubWebBackend) ChangePassword(context.Context, string, string, string) e
 func (*stubWebBackend) ChangeEmail(context.Context, string, string, string) error {
 	return nil
 }
-func (*stubWebBackend) SetSessionReleasePushEndpoint(context.Context, string, string, string, string, string) error {
+func (*stubWebBackend) SetSessionReleasePushToken(context.Context, string, string, string) error {
 	return nil
 }
 
