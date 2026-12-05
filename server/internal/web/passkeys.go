@@ -176,15 +176,18 @@ func (h *Handler) handlePasskeyRevoke(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) handleDigitalAssetLinks(w http.ResponseWriter, r *http.Request) {
-	const shareCredentials = "delegate_permission/common.get_login_creds"
+	const (
+		shareCredentials = "delegate_permission/common.get_login_creds"
+		handleURLs       = "delegate_permission/common.handle_all_urls"
+	)
 	links := make([]map[string]any, 0, 3)
 	if backend, ok := h.deps.Auth.(PasskeyBackend); ok && backend.AndroidPasskeyFingerprint() != "" {
 		links = append(links, androidAssetLink("ru.oxwald.pass", backend.AndroidPasskeyFingerprint(),
-			shareCredentials, "delegate_permission/common.handle_all_urls"))
+			shareCredentials, handleURLs))
 	}
 	if backend, ok := h.deps.Auth.(interface{ IBookPasskeyFingerprint() string }); ok && backend.IBookPasskeyFingerprint() != "" {
 		links = append(links, androidAssetLink("ru.oxwald.oxwaldibook", backend.IBookPasskeyFingerprint(),
-			shareCredentials))
+			shareCredentials, handleURLs))
 	}
 	if len(links) == 0 {
 		http.NotFound(w, r)

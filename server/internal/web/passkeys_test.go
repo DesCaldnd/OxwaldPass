@@ -55,7 +55,7 @@ func TestDigitalAssetLinksUseConfiguredHTTPSOrigin(t *testing.T) {
 				!slices.Equal(links[0].Target.Fingerprints, []string{"11:22:33"}) ||
 				!slices.Equal(links[0].Relations, []string{relation, "delegate_permission/common.handle_all_urls"}) ||
 				links[1].Target.Namespace != "android_app" || links[1].Target.Package != "ru.oxwald.oxwaldibook" ||
-				!slices.Equal(links[1].Target.Fingerprints, []string{"44:55:66"}) || !slices.Equal(links[1].Relations, []string{relation}) {
+				!slices.Equal(links[1].Target.Fingerprints, []string{"44:55:66"}) || !slices.Equal(links[1].Relations, []string{relation, "delegate_permission/common.handle_all_urls"}) {
 				t.Fatal("existing Android associations changed")
 			}
 			if tc.site == "" {
