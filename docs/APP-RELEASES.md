@@ -19,6 +19,12 @@ Android-выпуск OxwaldIBook использует существующий R
       "rsa_public_key_der": "<DER SPKI существующего сертификата APK в standard base64>",
       "download_url": "https://github.com/DesCaldnd/OxwaldIBook/releases/download/v{version}/OxwaldIBook-android.apk"
     }
+  },
+  "oxwald.food": {
+    "ANDROID": {
+      "ed25519_public_key": "<32 байта ключа релизов Food в standard base64>",
+      "download_url": "https://github.com/DesCaldnd/OxwaldFood/releases/download/v{version}/OxwaldFood-android.apk"
+    }
   }
 }
 ```
@@ -34,6 +40,13 @@ SHA-256 APK алгоритмом `SHA256withRSA` и публикует 512 сы�
 
 Другие приложения задают `ed25519_public_key` с 32 байтами открытого ключа
 в standard base64 и передают 64 байта подписи Ed25519 в `signature_ed25519`.
+Для Food подпись вычисляется непосредственно над 32 сырыми байтами SHA-256 APK;
+отдельный `.sig` и RSA не используются. Сервер принимает только канонический
+GitHub URL из примера. Android-сборке OxwaldPass дополнительно нужны параметры
+`--dart-define=OXWALD_FOOD_RELEASE_ED25519=<standard base64>` и
+`--dart-define=OXWALD_FOOD_APK_CERT_SHA256=<64 lowercase hex>`: клиент проверяет
+Ed25519-подпись релиза и закреплённый сертификат пакета `ru.oxwald.food`.
+Без этих двух значений Food не выдаёт обновление и не запускает установку.
 Некорректная конфигурация останавливает запуск сервера. Пустая настройка
 оставляет приложения доступными в каталоге и выключает их публикацию через RPC.
 Самообновление OxwaldPass через собственный подтверждённый выпуск GitHub

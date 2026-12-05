@@ -42,6 +42,20 @@ class _OxwaldPassAppState extends State<OxwaldPassApp> {
   late final _updater = ReleaseUpdater.production();
   late final _companionUpdater = CompanionUpdater.production(_api);
   late final _bufferUpdater = CompanionUpdater.bufferProduction(_api);
+  late final _foodUpdater = CompanionUpdater.production(
+    _api,
+    appId: foodAppId,
+    name: 'OxwaldFood',
+    asset: 'OxwaldFood-android.apk',
+    repository: 'DesCaldnd/OxwaldFood',
+    detachedRsa: false,
+    ed25519PublicKey: const String.fromEnvironment(
+      'OXWALD_FOOD_RELEASE_ED25519',
+    ),
+    certificateSha256: const String.fromEnvironment(
+      'OXWALD_FOOD_APK_CERT_SHA256',
+    ),
+  );
   late final _releasePush = ReleasePush(_api);
   AppLifecycleListener? _lifecycle;
   int _updatesRequest = 0;
@@ -105,8 +119,9 @@ class _OxwaldPassAppState extends State<OxwaldPassApp> {
 
   Future<void> _restoreTheme(String userId) async {
     try {
-      final response = await proto.UserServiceClient(_api.grpcChannel)
-          .getMyProfile(proto.GetMyProfileRequest(), options: _api.grpcOptions);
+      final response = await proto.UserServiceClient(
+        _api.grpcChannel,
+      ).getMyProfile(proto.GetMyProfileRequest(), options: _api.grpcOptions);
       if (mounted && _themeUser == userId) {
         _setTheme(response.profile.theme.themeMode);
       }
@@ -149,6 +164,7 @@ class _OxwaldPassAppState extends State<OxwaldPassApp> {
     _updater.close();
     _companionUpdater?.close();
     _bufferUpdater?.close();
+    _foodUpdater?.close();
     _api.close();
     super.dispose();
   }
@@ -211,6 +227,7 @@ class _OxwaldPassAppState extends State<OxwaldPassApp> {
       updater: _updater,
       companionUpdater: _companionUpdater,
       bufferUpdater: _bufferUpdater,
+      foodUpdater: _foodUpdater,
       installedVersion: () async => (await PackageInfo.fromPlatform()).version,
       onLogout: _api.logout,
       onOpenDropzone: openDropzone,
@@ -223,7 +240,10 @@ class _OxwaldPassAppState extends State<OxwaldPassApp> {
       },
       feedBuilder: (_, openUpdates) => FeedScreen(
         api: _api,
-        openUpdates: _companionUpdater == null && _bufferUpdater == null
+        openUpdates:
+            _companionUpdater == null &&
+                _bufferUpdater == null &&
+                _foodUpdater == null
             ? null
             : openUpdates,
       ),

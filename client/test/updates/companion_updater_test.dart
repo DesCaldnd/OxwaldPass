@@ -1,7 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
-import 'package:cryptography/cryptography.dart' as cryptography;
+import 'package:cryptography/cryptography.dart' as crypto;
 import 'package:fixnum/fixnum.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -46,7 +47,12 @@ void main() {
     authenticSignature = true;
   });
 
-  CompanionUpdater updater() => CompanionUpdater(
+  CompanionUpdater updater({bool food = false}) => CompanionUpdater(
+    appId: food ? foodAppId : ibookAppId,
+    name: food ? 'OxwaldFood' : 'OxwaldIBook',
+    asset: food ? 'OxwaldFood-android.apk' : 'OxwaldIBook-android.apk',
+    repository: food ? 'DesCaldnd/OxwaldFood' : 'DesCaldnd/OxwaldIBook',
+    detachedRsa: !food,
     verifySignature: (digest, signature) async {
       expect(digest, expectedDigest);
       expect(signature, detached);
@@ -56,7 +62,7 @@ void main() {
     installedBuild: () async => installedBuild,
     check: (request) async {
       checks++;
-      expect(request.installed.single.appId, ibookAppId);
+      expect(request.installed.single.appId, food ? foodAppId : ibookAppId);
       expect(
         request.installed.single.currentBuildNumber,
         Int64(installedBuild),
@@ -74,8 +80,8 @@ void main() {
     temporaryDirectory: () async => cache,
     launchInstaller: (file, build, version) async {
       launches++;
-      expect(build, 4);
-      expect(version, '1.2.1');
+      expect(build, release.buildNumber.toInt());
+      expect(version, release.version);
       expect(await file.readAsBytes(), payload);
       if (!permission) {
         throw PlatformException(code: 'install_permission_required');
@@ -170,7 +176,7 @@ void main() {
   test(
     'Buffer verifies an embedded Ed25519 signature and the Windows asset',
     () async {
-      final algorithm = cryptography.Ed25519();
+      final algorithm = crypto.Ed25519();
       final signing = await algorithm.newKeyPair();
       final public = await signing.extractPublicKey();
       release
@@ -191,7 +197,7 @@ void main() {
         detachedRsa: false,
         verifySignature: (digest, signature) => algorithm.verify(
           digest,
-          signature: cryptography.Signature(signature, publicKey: public),
+          signature: crypto.Signature(signature, publicKey: public),
         ),
         sessionId: () => session,
         installedBuild: () async => installedBuild,
@@ -228,4 +234,82 @@ void main() {
       expect(downloads, 1);
     },
   );
+
+  test('Food Ed25519 verifier signs the raw SHA-256 bytes', () async {
+    final algorithm = crypto.Ed25519();
+    final keyPair = await algorithm.newKeyPair();
+    final publicKey = await keyPair.extractPublicKey();
+    final signature = await algorithm.sign(expectedDigest, keyPair: keyPair);
+    final encodedKey = base64.encode(publicKey.bytes);
+
+    expect(
+      await verifyEd25519Release(
+        encodedKey,
+        Uint8List.fromList(expectedDigest),
+        Uint8List.fromList(signature.bytes),
+      ),
+      isTrue,
+    );
+    final corrupt = Uint8List.fromList(signature.bytes)..[0] ^= 0xff;
+    expect(
+      await verifyEd25519Release(
+        encodedKey,
+        Uint8List.fromList(expectedDigest),
+        corrupt,
+      ),
+      isFalse,
+    );
+    expect(
+      await verifyEd25519Release(
+        'not-base64',
+        Uint8List.fromList(expectedDigest),
+        Uint8List.fromList(signature.bytes),
+      ),
+      isFalse,
+    );
+  });
+
+  test('Food uses its exact GitHub APK and inline Ed25519 signature', () async {
+    installedBuild = 7;
+    detached = List.filled(64, 42);
+    release = AppRelease(
+      appId: foodAppId,
+      platform: DevicePlatform.DEVICE_PLATFORM_ANDROID,
+      version: '2.3.4',
+      buildNumber: Int64(8),
+      downloadUrl:
+          'https://github.com/DesCaldnd/OxwaldFood/releases/download/v2.3.4/OxwaldFood-android.apk',
+      sha256: sha256.convert(payload).toString(),
+      signatureEd25519: detached,
+    );
+    final service = updater(food: true);
+    final candidate = (await service.checkForUpdate())!;
+    expect(candidate.installed, isTrue);
+    expect(candidate.version, '2.3.4');
+    await service.install(candidate);
+    expect(downloads, 1);
+    expect(launches, 1);
+
+    release.downloadUrl =
+        'https://github.com/DesCaldnd/OxwaldFood/releases/download/v2.3.4/other.apk';
+    await expectLater(
+      updater(food: true).checkForUpdate(),
+      throwsA(isA<UpdateException>()),
+    );
+    release.downloadUrl =
+        'https://github.com/DesCaldnd/OxwaldFood/releases/download/v2.3.4/OxwaldFood-android.apk';
+    release.signatureEd25519 = List.filled(63, 42);
+    await expectLater(
+      updater(food: true).checkForUpdate(),
+      throwsA(isA<UpdateException>()),
+    );
+    release.signatureEd25519 = detached;
+    authenticSignature = false;
+    await expectLater(
+      updater(food: true).checkForUpdate(),
+      throwsA(isA<UpdateException>()),
+    );
+    expect(downloads, 1);
+    expect(launches, 1);
+  });
 }

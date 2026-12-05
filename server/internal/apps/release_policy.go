@@ -25,6 +25,8 @@ import (
 const (
 	ibookReleaseAppID       = "oxwald.ibook"
 	ibookReleaseURL         = "https://github.com/DesCaldnd/OxwaldIBook/releases/download/v{version}/OxwaldIBook-android.apk"
+	foodReleaseAppID        = "oxwald.food"
+	foodReleaseURL          = "https://github.com/DesCaldnd/OxwaldFood/releases/download/v{version}/OxwaldFood-android.apk"
 	rsaReleaseSignatureSize = 512
 )
 
@@ -78,6 +80,9 @@ func ParseReleaseTrust(raw string) (ReleaseTrust, error) {
 				}
 				entry.rsaKey = key
 			} else {
+				if appID == foodReleaseAppID && (platform != "ANDROID" || source.DownloadURL != foodReleaseURL) {
+					return nil, fmt.Errorf("APP_RELEASE_TRUST_JSON requires the canonical OxwaldFood Android asset URL")
+				}
 				key, err := base64.StdEncoding.Strict().DecodeString(source.Ed25519Key)
 				if err != nil || len(key) != ed25519.PublicKeySize || source.RSAKey != "" {
 					return nil, fmt.Errorf("APP_RELEASE_TRUST_JSON contains an invalid Ed25519 public key for %s/%s", appID, platform)

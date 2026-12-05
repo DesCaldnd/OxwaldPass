@@ -16,6 +16,7 @@ import 'release_updater.dart';
 
 const ibookAppId = 'oxwald.ibook';
 const bufferAppId = 'oxwald.buffer';
+const foodAppId = 'oxwald.food';
 // Public verification key paired with the protected Buffer release signer.
 const _bufferReleaseKey = 'flvJmcxn6OPwqae0IEuZ09RVJdJ2Srihfa+EahQNO8M=';
 const _ibookAsset = 'OxwaldIBook-android.apk';
@@ -24,6 +25,29 @@ const _updates = MethodChannel('ru.oxwald.pass/updates');
 const _maxBytes = 256 * 1024 * 1024;
 final _version = RegExp(r'^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$');
 final _sha256 = RegExp(r'^[0-9a-f]{64}$');
+
+Future<bool> verifyEd25519Release(
+  String encodedKey,
+  Uint8List digest,
+  Uint8List signature,
+) async {
+  try {
+    final key = base64.decode(encodedKey);
+    if (key.length != 32 || signature.length != 64) return false;
+    return await cryptography.Ed25519().verify(
+      digest,
+      signature: cryptography.Signature(
+        signature,
+        publicKey: cryptography.SimplePublicKey(
+          key,
+          type: cryptography.KeyPairType.ed25519,
+        ),
+      ),
+    );
+  } on FormatException {
+    return false;
+  }
+}
 
 final class CompanionUpdate {
   const CompanionUpdate._(
@@ -74,22 +98,45 @@ final class CompanionUpdater {
        _launchInstaller = launchInstaller,
        _close = close;
 
-  static CompanionUpdater? production(PassApi api) {
+  static CompanionUpdater? production(
+    PassApi api, {
+    String appId = ibookAppId,
+    String name = 'OxwaldIBook',
+    String asset = _ibookAsset,
+    String repository = 'DesCaldnd/OxwaldIBook',
+    bool detachedRsa = true,
+    String ed25519PublicKey = '',
+    String certificateSha256 = '',
+  }) {
     if (!Platform.isAndroid) return null;
 
     final apps = AppsServiceClient(api.grpcChannel);
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 30);
     return CompanionUpdater(
-      verifySignature: (digest, signature) async =>
-          (await _updates.invokeMethod<bool>('verifyCompanionRelease', {
-            'digest': digest,
-            'signature': signature,
-          })) ==
-          true,
+      appId: appId,
+      name: name,
+      asset: asset,
+      repository: repository,
+      detachedRsa: detachedRsa,
+      verifySignature: (digest, signature) async {
+        if (!detachedRsa) {
+          return verifyEd25519Release(ed25519PublicKey, digest, signature);
+        }
+        return (await _updates.invokeMethod<bool>('verifyCompanionRelease', {
+              'appId': appId,
+              'digest': digest,
+              'signature': signature,
+            })) ==
+            true;
+      },
       sessionId: () => api.session.value?.sessionId,
       installedBuild: () async =>
-          (await _updates.invokeMethod<int>('companionBuildNumber')) ?? 0,
+          (await _updates.invokeMethod<int>('companionBuildNumber', {
+            'appId': appId,
+            'certificate': certificateSha256,
+          })) ??
+          0,
       check: (request) => apps.checkUpdates(
         request,
         options: api.grpcOptions.mergedWith(
@@ -98,10 +145,14 @@ final class CompanionUpdater {
       ),
       download: (url) => ReleaseUpdater.githubRequest(client, url),
       temporaryDirectory: getTemporaryDirectory,
-      launchInstaller: (apk, build, version) => _updates.invokeMethod<void>(
-        'installCompanionApk',
-        {'path': apk.path, 'build': build, 'version': version},
-      ),
+      launchInstaller: (apk, build, version) =>
+          _updates.invokeMethod<void>('installCompanionApk', {
+            'appId': appId,
+            'certificate': certificateSha256,
+            'path': apk.path,
+            'build': build,
+            'version': version,
+          }),
       close: () => client.close(force: true),
     );
   }
@@ -329,7 +380,6 @@ final class CompanionUpdater {
       signature.add(chunk);
     }
     if (signature.length != 512) return false;
-
     return _verifySignature(digest, signature.takeBytes());
   }
 
@@ -393,10 +443,10 @@ final class CompanionUpdater {
       await file.length() <= _maxBytes &&
       (await sha256.bind(file.openRead()).first).toString() == hash;
 
-  static Future<void> _save(UpdateResponse response, File file) async {
+  Future<void> _save(UpdateResponse response, File file) async {
     if (response.statusCode != HttpStatus.ok) {
       await response.body.listen(null).cancel();
-      throw const UpdateException('Не удалось загрузить APK OxwaldIBook.');
+      throw UpdateException('Не удалось загрузить $name.');
     }
     final output = await file.open(mode: FileMode.writeOnly);
     var size = 0;
@@ -404,9 +454,7 @@ final class CompanionUpdater {
       await for (final chunk in response.body) {
         size += chunk.length;
         if (size > _maxBytes) {
-          throw const UpdateException(
-            'APK OxwaldIBook превышает допустимый размер.',
-          );
+          throw UpdateException('Файл $name превышает допустимый размер.');
         }
         await output.writeFrom(chunk);
       }
