@@ -57,14 +57,18 @@ VALUES ($1, $2, 'Pass fixture', 'ANDROID', $3)`, device, user, []byte(public)); 
 		}
 	}
 	adapter := &webAdapter{pool: pool, oidcStore: store, nativeDeviceApps: map[string]nativeDeviceApp{appID: {}}}
-	if _, err := adapter.InspectNativeDeviceQR(ctx, "WXZB-CDFG"); !errors.Is(err, web.ErrDeviceCodeInvalid) {
+	if _, err := adapter.InspectNativeDeviceQR(ctx, "WXZB-CDFG", nativeDeviceQRChallenge(strings.Repeat("c", 64))); !errors.Is(err, web.ErrDeviceCodeInvalid) {
 		t.Fatalf("unconfigured external grant exposed: %v", err)
 	}
-	first, err := adapter.InspectNativeDeviceQR(ctx, "BCDF-GHJL")
+	proof := nativeDeviceQRChallenge(strings.Repeat("a", 64))
+	if _, err := adapter.InspectNativeDeviceQR(ctx, "BCDF-GHJL", strings.Repeat("b", 64)); !errors.Is(err, web.ErrDeviceCodeInvalid) {
+		t.Fatalf("short code without matching proof revealed the grant: %v", err)
+	}
+	first, err := adapter.InspectNativeDeviceQR(ctx, "BCDF-GHJL", proof)
 	if err != nil || first.ClientID != appID {
 		t.Fatalf("Buffer grant not available: %v", err)
 	}
-	second, err := adapter.InspectNativeDeviceQR(ctx, "NPQR-STVW")
+	second, err := adapter.InspectNativeDeviceQR(ctx, "NPQR-STVW", nativeDeviceQRChallenge(strings.Repeat("b", 64)))
 	if err != nil || second.ProofChallenge == first.ProofChallenge {
 		t.Fatalf("distinct grant challenge unavailable: %v", err)
 	}

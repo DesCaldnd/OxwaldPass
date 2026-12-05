@@ -20,7 +20,7 @@ type NativeDeviceQRDecision struct {
 }
 
 type NativeDeviceQRBackend interface {
-	InspectNativeDeviceQR(context.Context, string) (*NativeDeviceQRInfo, error)
+	InspectNativeDeviceQR(context.Context, string, string) (*NativeDeviceQRInfo, error)
 	DecideNativeDeviceQR(context.Context, string, string, NativeDeviceQRDecision) (string, error)
 }
 
@@ -35,13 +35,14 @@ func (h *Handler) registerNativeDeviceQR(mux *http.ServeMux) {
 			return
 		}
 		var input struct {
-			UserCode string `json:"user_code"`
+			UserCode       string `json:"user_code"`
+			ProofChallenge string `json:"proof_challenge"`
 		}
 		if err := decodeJSON(w, r, &input); err != nil {
 			writeMappedError(w, err)
 			return
 		}
-		result, err := backend.InspectNativeDeviceQR(r.Context(), input.UserCode)
+		result, err := backend.InspectNativeDeviceQR(r.Context(), input.UserCode, input.ProofChallenge)
 		if err != nil {
 			writeDeviceLoginError(w, err)
 			return

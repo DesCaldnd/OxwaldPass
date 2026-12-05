@@ -37,9 +37,12 @@ http.Response _json(JsonObject value, [int status = 200]) =>
 
 void main() {
   test('OAuth Device Flow QR accepts only the trusted Pass device route', () {
-    const accepted = 'https://oxwald.ru/pass/device?user_code=BCDF-GHJL';
+    const base = 'https://oxwald.ru/pass/device?user_code=BCDF-GHJL';
+    final accepted = '$base&proof=${'a' * 64}';
     expect(NativeDeviceQrScan.parse(accepted)?.userCode, 'BCDF-GHJL');
     for (final link in [
+      base,
+      '$base&proof=too-short',
       accepted.replaceFirst('https:', 'http:'),
       accepted.replaceFirst('oxwald.ru', 'oxwald.ru.example.invalid'),
       accepted.replaceFirst('/device', '/device/passkey'),

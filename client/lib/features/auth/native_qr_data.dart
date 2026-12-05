@@ -72,9 +72,10 @@ class NativeQrDetails {
 }
 
 class NativeDeviceQrScan {
-  const NativeDeviceQrScan(this.userCode);
+  const NativeDeviceQrScan(this.userCode, this.proof);
 
   final String userCode;
+  final String proof;
 
   static NativeDeviceQrScan? parse(String raw) {
     final uri = Uri.tryParse(raw.trim());
@@ -94,10 +95,15 @@ class NativeDeviceQrScan {
       return null;
     }
     final codes = args['user_code'];
-    if (args.length != 1 || codes?.length != 1) return null;
+    final proofs = args['proof'];
+    if (args.length != 2 || codes?.length != 1 || proofs?.length != 1) {
+      return null;
+    }
     final code = codes!.single;
-    return RegExp(r'^[A-Z0-9]{4}-[A-Z0-9]{4}$').hasMatch(code)
-        ? NativeDeviceQrScan(code)
+    final proof = proofs!.single;
+    return RegExp(r'^[A-Z0-9]{4}-[A-Z0-9]{4}$').hasMatch(code) &&
+            RegExp(r'^[0-9a-f]{64}$').hasMatch(proof)
+        ? NativeDeviceQrScan(code, proof)
         : null;
   }
 }
@@ -179,7 +185,7 @@ class NativeQrClient {
     final data = await api.request(
       'POST',
       'auth/device/qr/inspect',
-      body: {'user_code': scan.userCode},
+      body: {'user_code': scan.userCode, 'proof_challenge': scan.proof},
     );
     final client = data['client_id'];
     final name = data['app_name'];
@@ -190,7 +196,7 @@ class NativeQrClient {
         name is! String ||
         name.isEmpty ||
         proof is! String ||
-        !RegExp(r'^[0-9a-f]{64}$').hasMatch(proof)) {
+        proof != scan.proof) {
       throw const FormatException('Invalid device authorization details');
     }
     final scopes = data['scopes'];
