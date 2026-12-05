@@ -118,8 +118,7 @@ private class BufferSsoBroker: NSObject, FlutterAppLifecycleDelegate {
     }
   }
 
-  @objc(handleOpenURLs:)
-  func handleOpenURLs(_ urls: [URL]) -> Bool {
+  func handleOpen(_ urls: [URL]) -> Bool {
     var handled = false
     for url in urls where url.scheme == "oxwald-pass" && url.host == "sso" {
       handled = true
