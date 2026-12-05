@@ -49,28 +49,36 @@ open class MainActivity : FlutterActivity() {
                     "canInstallApk" -> result.success(canInstallApk())
                     "companionBuildNumber", "bufferBuildNumber" -> {
                         try {
-                            val verifier = if (call.method == "bufferBuildNumber") {
-                                CompanionApkVerifier.buffer(packageManager)
-                            } else {
-                                CompanionApkVerifier(packageManager)
-                            }
-                            result.success(verifier.installedBuild())
+                            val buffer = call.method == "bufferBuildNumber"
+                            result.success(
+                                CompanionApkVerifier(packageManager).installedBuild(
+                                    if (buffer) CompanionApkVerifier.BUFFER_APP_ID else call.argument("appId"),
+                                    call.argument("certificate")
+                                )
+                            )
                         } catch (_: SecurityException) {
                             result.error("untrusted_companion", null, null)
                         }
                     }
-                    "verifyCompanionRelease" -> result.success(
-                        CompanionApkVerifier(packageManager).verifyRelease(
-                            getString(R.string.ibook_release_rsa_spki),
-                            call.argument<ByteArray>("digest"),
-                            call.argument<ByteArray>("signature")
-                        )
-                    )
+                    "verifyCompanionRelease" -> {
+                        val verified = call.argument<String>("appId") == CompanionApkVerifier.IBOOK_APP_ID &&
+                            CompanionApkVerifier(packageManager).verifyRelease(
+                                getString(R.string.ibook_release_rsa_spki),
+                                call.argument<ByteArray>("digest"),
+                                call.argument<ByteArray>("signature")
+                            )
+                        result.success(verified)
+                    }
                     "installCompanionApk", "installBufferApk" -> installApk(
                         call.argument("path"), result,
+                        companionAppId = if (call.method == "installBufferApk") {
+                            CompanionApkVerifier.BUFFER_APP_ID
+                        } else {
+                            call.argument("appId")
+                        },
+                        companionCertificate = call.argument("certificate"),
                         companionBuild = call.argument<Number>("build")?.toLong() ?: 0L,
-                        companionVersion = call.argument<String>("version") ?: "",
-                        bufferCompanion = call.method == "installBufferApk"
+                        companionVersion = call.argument<String>("version") ?: ""
                     )
                     else -> result.notImplemented()
                 }
@@ -199,7 +207,8 @@ open class MainActivity : FlutterActivity() {
 
     private fun installApk(
         path: String?, result: MethodChannel.Result,
-        companionBuild: Long? = null, companionVersion: String? = null, bufferCompanion: Boolean = false
+        companionAppId: String? = null, companionCertificate: String? = null,
+        companionBuild: Long? = null, companionVersion: String? = null
     ) {
         if (path == null) {
             result.error("invalid_update", "Missing APK path", null)
@@ -214,12 +223,11 @@ open class MainActivity : FlutterActivity() {
                 result.error("invalid_update", "APK must be in the private updates cache", null)
                 return
             }
-            val verifier = if (bufferCompanion) {
-                CompanionApkVerifier.buffer(packageManager)
-            } else {
-                CompanionApkVerifier(packageManager)
-            }
-            if (companionBuild != null && !verifier.allows(apk, companionBuild, companionVersion)) {
+            if (companionBuild != null &&
+                !CompanionApkVerifier(packageManager).allows(
+                    companionAppId, companionCertificate, apk, companionBuild, companionVersion
+                )
+            ) {
                 result.error("untrusted_companion", null, null)
                 return
             }
@@ -259,14 +267,14 @@ class SsoActivity : MainActivity() {
     private var requestCaller: String? = null
 
     private fun isTrustedCaller(caller: String): Boolean {
-        val companion = when (caller) {
-            CompanionApkVerifier.IBOOK_PACKAGE -> CompanionApkVerifier(packageManager)
-            CompanionApkVerifier.BUFFER_PACKAGE -> CompanionApkVerifier.buffer(packageManager)
+        val appId = when (caller) {
+            CompanionApkVerifier.IBOOK_PACKAGE -> CompanionApkVerifier.IBOOK_APP_ID
+            CompanionApkVerifier.BUFFER_PACKAGE -> CompanionApkVerifier.BUFFER_APP_ID
             else -> null
         }
-        if (companion != null) {
+        if (appId != null) {
             return try {
-                companion.installedBuild() > 0
+                CompanionApkVerifier(packageManager).installedBuild(appId) > 0
             } catch (_: SecurityException) {
                 false
             }

@@ -12,11 +12,13 @@ import java.security.Signature
 import java.security.interfaces.RSAPublicKey
 import java.security.spec.X509EncodedKeySpec
 
-internal class CompanionApkVerifier(
-    private val packages: PackageManager,
-    private val packageName: String = IBOOK_PACKAGE,
-    private val fingerprint: String = IBOOK_CERTIFICATE,
-) {
+internal data class CompanionAndroidTarget(
+    val appId: String,
+    val packageName: String,
+    val certificateSha256: String,
+)
+
+internal class CompanionApkVerifier(private val packages: PackageManager) {
     fun verifyRelease(publicSpki: String, digest: ByteArray?, detached: ByteArray?): Boolean {
         if (digest?.size != 32 || detached?.size != 512) return false
         return try {
@@ -37,33 +39,43 @@ internal class CompanionApkVerifier(
     }
 
     @Suppress("DEPRECATION")
-    fun installedBuild(): Long = try {
-        val app = packages.getPackageInfo(packageName, signingFlags)
-        if (!matches(app)) throw SecurityException("Untrusted companion package")
+    fun installedBuild(appId: String?, certificateSha256: String? = null): Long = try {
+        val target = targetFor(appId, certificateSha256)
+            ?: throw SecurityException("Unknown companion update target")
+        val app = packages.getPackageInfo(target.packageName, signingFlags)
+        if (!matches(app, target)) throw SecurityException("Untrusted companion package")
         versionCode(app)
     } catch (_: PackageManager.NameNotFoundException) {
         0L
     }
 
     @Suppress("DEPRECATION")
-    fun allows(apk: File, expectedBuild: Long, expectedVersion: String?): Boolean {
-        if (expectedBuild !in 1L..2_100_000_000L || expectedBuild <= installedBuild()) return false
+    fun allows(
+        appId: String?, certificateSha256: String?, apk: File,
+        expectedBuild: Long, expectedVersion: String?
+    ): Boolean {
+        val target = targetFor(appId, certificateSha256) ?: return false
+        if (expectedBuild !in 1L..2_100_000_000L ||
+            expectedBuild <= installedBuild(target.appId, target.certificateSha256)
+        ) return false
         val archive = packages.getPackageArchiveInfo(apk.path, signingFlags) ?: return false
-        return matches(archive) && versionCode(archive) == expectedBuild &&
+        return matches(archive, target) && versionCode(archive) == expectedBuild &&
             !expectedVersion.isNullOrEmpty() && archive.versionName == expectedVersion
     }
 
     @Suppress("DEPRECATION")
-    private fun matches(info: PackageInfo): Boolean {
-        if (info.packageName != packageName) return false
+    private fun matches(info: PackageInfo, target: CompanionAndroidTarget): Boolean {
         val signers = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             info.signingInfo?.apkContentsSigners
         } else {
             info.signatures
         }
         val certificate = signers?.singleOrNull() ?: return false
-        return MessageDigest.getInstance("SHA-256").digest(certificate.toByteArray())
-            .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) } == fingerprint
+        return matchesIdentity(
+            info.packageName,
+            certificateSha256(certificate.toByteArray()),
+            target,
+        )
     }
 
     @Suppress("DEPRECATION")
@@ -71,13 +83,33 @@ internal class CompanionApkVerifier(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else info.versionCode.toLong()
 
     companion object {
+        const val IBOOK_APP_ID = "oxwald.ibook"
+        const val BUFFER_APP_ID = "oxwald.buffer"
+        const val FOOD_APP_ID = "oxwald.food"
         const val IBOOK_PACKAGE = "ru.oxwald.oxwaldibook"
         const val BUFFER_PACKAGE = "ru.oxwald.buffer"
+        const val FOOD_PACKAGE = "ru.oxwald.food"
         private const val BUFFER_CERTIFICATE = "66a3c263bc295c3194204e1917f9c8c25b22580fa791e97932d190f248cee87e"
-
-        fun buffer(packages: PackageManager): CompanionApkVerifier =
-            CompanionApkVerifier(packages, BUFFER_PACKAGE, BUFFER_CERTIFICATE)
         private const val IBOOK_CERTIFICATE = "99167af34c5994925f657e7578d4be859fd19d31c14defcb516e99bc3b002f30"
+        private val certificatePattern = Regex("[0-9a-f]{64}")
+
+        internal fun targetFor(appId: String?, certificateSha256: String?): CompanionAndroidTarget? = when (appId) {
+            IBOOK_APP_ID -> CompanionAndroidTarget(IBOOK_APP_ID, IBOOK_PACKAGE, IBOOK_CERTIFICATE)
+            BUFFER_APP_ID -> CompanionAndroidTarget(BUFFER_APP_ID, BUFFER_PACKAGE, BUFFER_CERTIFICATE)
+            FOOD_APP_ID -> certificateSha256
+                ?.takeIf { certificatePattern.matches(it) }
+                ?.let { CompanionAndroidTarget(FOOD_APP_ID, FOOD_PACKAGE, it) }
+            else -> null
+        }
+
+        internal fun matchesIdentity(
+            packageName: String, actualCertificate: String, target: CompanionAndroidTarget
+        ): Boolean = packageName == target.packageName && actualCertificate == target.certificateSha256
+
+        internal fun certificateSha256(certificate: ByteArray): String =
+            MessageDigest.getInstance("SHA-256").digest(certificate)
+                .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+
         @Suppress("DEPRECATION")
         private val signingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             PackageManager.GET_SIGNING_CERTIFICATES

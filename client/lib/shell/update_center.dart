@@ -73,7 +73,8 @@ class UpdateController extends ChangeNotifier {
     } on PlatformException catch (failure) {
       awaitingInstallPermission = failure.code == 'install_permission_required';
       error = switch (failure.code) {
-        'install_permission_required' => 'Разрешите установку из OxwaldPass в настройках Android, затем нажмите «Продолжить установку».',
+        'install_permission_required' =>
+          'Разрешите установку из OxwaldPass в настройках Android, затем нажмите «Продолжить установку».',
         _ => 'Не удалось открыть установщик. Попробуйте ещё раз.',
       };
     } on Exception {
@@ -103,6 +104,7 @@ class UpdateCenter extends StatelessWidget {
     required this.controller,
     this.companion,
     this.buffer,
+    this.food,
     this.refreshRequest = 0,
   });
 
@@ -111,6 +113,7 @@ class UpdateCenter extends StatelessWidget {
   final UpdateController controller;
   final CompanionUpdater? companion;
   final CompanionUpdater? buffer;
+  final CompanionUpdater? food;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -153,6 +156,7 @@ class UpdateCenter extends StatelessWidget {
               for (final updater in [
                 companion,
                 buffer,
+                food,
               ].whereType<CompanionUpdater>()) ...[
                 const SizedBox(height: OxwaldSpacing.s16),
                 _CompanionUpdatePanel(
@@ -268,7 +272,8 @@ class _CompanionUpdatePanelState extends State<_CompanionUpdatePanel>
     } on PlatformException catch (error) {
       needsPermission = error.code == 'install_permission_required';
       message = switch (error.code) {
-        'install_permission_required' => 'Разрешите установку из OxwaldPass в Android и нажмите «Продолжить установку».',
+        'install_permission_required' =>
+          'Разрешите установку из OxwaldPass в Android и нажмите «Продолжить установку».',
         'untrusted_companion' =>
           'Пакет, версия или подпись APK ${widget.updater.name} не совпадают.',
         _ => 'Не удалось открыть установщик Android.',
