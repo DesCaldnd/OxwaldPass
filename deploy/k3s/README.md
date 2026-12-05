@@ -195,34 +195,30 @@ finds eligible active accounts, inserts only missing notices, and uses the
 normal notification delivery path. It does not publish an APK or require an
 OxwaldPass user token.
 
+## Android release push
+
+Use a Firebase project on Spark with Cloud Messaging HTTP v1 enabled.
+Register the Android package `ru.oxwald.pass`. Store its Android app
+configuration as the GitHub Actions secret `FIREBASE_ANDROID_CONFIG`.
+The signed release workflow supplies it to Gradle for that build.
+
+Create a dedicated service account with permission to send FCM messages in
+this project. The server reads its credentials from the namespace secret
+`oxwaldpass-fcm`. Set `project-id` to the Firebase project ID,
+`credentials-file` to `/run/oxwaldpass/firebase/service-account.json`, and
+`service-account.json` to the service account configuration. The credentials
+belong on the cluster. Android only receives the project configuration.
+
+In Android open **Я → Приложения**, turn on **Push об обновлениях**, and
+allow notifications. Tap an Android release notification to open the Update
+Center. Delivery uses Google Play services. OxwaldPass keeps the same release
+notices in the account's feed.
+
 ## ntfy topics
 
-Use `https://oxwald.ru/ntfy` as the subscriber endpoint. Traefik strips that
-prefix for topic APIs and uses the health endpoint at the bare URL. The
-backend URL uses the in-cluster Service and the publisher credentials. The
-publisher can write only. Anonymous users cannot publish or subscribe.
-
-For Android release push, install the ntfy Android app and enable its
-UnifiedPush distributor. Set its default server to `https://oxwald.ru/ntfy`
-and add a dedicated ntfy subscriber account for this server. In OxwaldPass,
-sign in, open **Я → Приложения**, turn on **Push об обновлениях**, and
-allow Android notifications. The distributor creates a private `up` topic. Grant the subscriber access to that specific
-topic using the subscriber and topic assigned to the device:
-
-```sh
-kubectl -n oxwaldpass exec -it deployment/ntfy -- ntfy user add device-account
-kubectl -n oxwaldpass exec deployment/ntfy -- ntfy access device-account up-example ro
-```
-
-Enter the subscriber credentials in ntfy. If the distributor creates a new
-topic, grant read access to that topic and revoke the obsolete grant. Keep
-the publisher credentials on the server. Tap a release notification or its
-update action to open the OxwaldPass Update Center. The release must belong
-to an app registered with OxwaldPass and match an eligible device and account.
-
-ntfy rejects a `base-url` with a path, so this deployment
-offers the topic APIs under the proxy prefix. The embedded ntfy browser
-interface and its root-scoped assets are outside this setup.
+Existing integrations use `https://oxwald.ru/ntfy` for their configured
+wake-up topics. The in-cluster publisher can write only. Give a subscriber
+read access to its specific topic through an authenticated ntfy account.
 
 ## Actions Runner Controller
 

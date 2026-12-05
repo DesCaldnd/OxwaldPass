@@ -26,7 +26,7 @@ class ReleasePush {
   final MethodChannel _channel;
   final state = ValueNotifier(ReleasePushState.off);
   Future<void> _tail = Future.value();
-  (String, String, String?, String?)? _published;
+  (String, String)? _published;
   bool _disposed = false;
 
   Future<void> sync() => _serialize(() async {
@@ -34,9 +34,7 @@ class ReleasePush {
     try {
       await _syncSession(sessionId);
     } catch (_) {
-      if (_api.session.value?.sessionId == sessionId && state.value.enabled) {
-        _setState(ReleasePushState.failed);
-      }
+      _markFailed(sessionId);
     }
   });
 
@@ -47,27 +45,27 @@ class ReleasePush {
       if (sessionId == null) return;
       try {
         await _syncSession(sessionId, publish: false);
-        if (_api.session.value?.sessionId != sessionId) return;
+        if (!_isCurrent(sessionId)) return;
         final status = await _channel.invokeMethod<String>(
           enabled ? 'enable' : 'disable',
+          {'sessionId': sessionId},
         );
         error = switch (status) {
           'permission_denied' =>
             'Разрешите уведомления OxwaldPass в настройках Android.',
-          'no_distributor' => 'Установите ntfy и включите в нём UnifiedPush.',
+          'unconfigured' => 'В этой сборке push-уведомления не настроены.',
           'unavailable' => 'Не удалось настроить push об обновлениях.',
           _ => null,
         };
         await _syncSession(sessionId);
       } on PassApiException catch (failure) {
-        error = failure.statusCode == 422 || failure.statusCode == 400
-            ? 'В ntfy укажите сервер https://oxwald.ru/ntfy для UnifiedPush.'
+        error = failure.statusCode == 503
+            ? 'Сервис доставки уведомлений пока недоступен.'
             : 'Не удалось настроить push об обновлениях.';
-        if (_api.session.value?.sessionId == sessionId && state.value.enabled) {
-          _setState(ReleasePushState.failed);
-        }
+        _markFailed(sessionId);
       } catch (_) {
         error = 'Не удалось настроить push об обновлениях.';
+        _markFailed(sessionId);
       }
     });
     return error;
@@ -78,8 +76,13 @@ class ReleasePush {
     state.dispose();
   }
 
-  void _setState(ReleasePushState value) {
-    if (!_disposed) state.value = value;
+  bool _isCurrent(String? sessionId) =>
+      !_disposed && _api.session.value?.sessionId == sessionId;
+
+  void _markFailed(String? sessionId) {
+    if (_isCurrent(sessionId) && state.value.enabled) {
+      state.value = ReleasePushState.failed;
+    }
   }
 
   Future<void> _serialize(Future<void> Function() action) {
@@ -91,53 +94,51 @@ class ReleasePush {
   }
 
   Future<void> _syncSession(String? sessionId, {bool publish = true}) async {
+    if (!_isCurrent(sessionId)) return;
     final snapshot = await _channel.invokeMapMethod<String, Object?>(
       'syncSession',
       {'sessionId': sessionId},
     );
-    if (_disposed || _api.session.value?.sessionId != sessionId) return;
+    if (!_isCurrent(sessionId)) return;
     if (sessionId == null) {
       _published = null;
-      _setState(ReleasePushState.off);
+      state.value = ReleasePushState.off;
       return;
     }
     final enabled = snapshot?['enabled'] == true;
-    final endpoint = snapshot?['endpoint'] as String? ?? '';
-    final p256dh = snapshot?['p256dh'] as String?;
-    final auth = snapshot?['auth'] as String?;
-    final binding = (sessionId, endpoint, p256dh, auth);
-    final connected = enabled && endpoint.isNotEmpty && _published == binding;
-    _setState(
-      !enabled
-          ? ReleasePushState.off
-          : connected
-          ? ReleasePushState.on
-          : snapshot?['failed'] == true
-          ? ReleasePushState.failed
-          : ReleasePushState.waiting,
-    );
+    final token = snapshot?['token'] as String? ?? '';
+    final binding = (sessionId, token);
+    final connected = enabled && token.isNotEmpty && _published == binding;
+    state.value = !enabled
+        ? ReleasePushState.off
+        : connected
+        ? ReleasePushState.on
+        : snapshot?['failed'] == true
+        ? ReleasePushState.failed
+        : ReleasePushState.waiting;
     final clearRequired = snapshot?['clearRequired'] == true;
-    if (!publish || _published == binding || (!enabled && !clearRequired)) {
+    if (!publish ||
+        _published == binding ||
+        (token.isEmpty && !clearRequired)) {
       return;
     }
 
     await DeviceRegistration.of(_api).ensureRegistered();
-    if (_disposed || _api.session.value?.sessionId != sessionId) return;
+    if (!_isCurrent(sessionId)) return;
     await _api.request(
       'PUT',
       'sessions/current/device/push',
-      body: {
-        'endpoint': endpoint,
-        if (endpoint.isNotEmpty) ...{'p256dh': p256dh, 'auth': auth},
-      },
+      body: {'token': token},
     );
-    if (_disposed || _api.session.value?.sessionId != sessionId) return;
+    if (!_isCurrent(sessionId)) return;
     _published = binding;
-    if (clearRequired && endpoint.isEmpty) {
+    if (clearRequired && token.isEmpty) {
       await _channel.invokeMethod<void>('confirmCleared', {
         'sessionId': sessionId,
       });
     }
-    if (enabled && endpoint.isNotEmpty) _setState(ReleasePushState.on);
+    if (_isCurrent(sessionId) && enabled && token.isNotEmpty) {
+      state.value = ReleasePushState.on;
+    }
   }
 }

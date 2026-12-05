@@ -17,6 +17,8 @@ on:
         required: false
       ANDROID_KEY_PASSWORD:
         required: false
+      FIREBASE_ANDROID_CONFIG:
+        required: false
 
 permissions:
   contents: read
@@ -35,13 +37,14 @@ jobs:
         if: inputs.release-version != ''
         working-directory: .
         env:
+          FIREBASE_ANDROID_CONFIG: ${{ secrets.FIREBASE_ANDROID_CONFIG }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           missing=()
-          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD FIREBASE_ANDROID_CONFIG; do
             if [[ -z "${!name}" ]]; then
               missing+=("$name")
             fi
@@ -96,6 +99,7 @@ jobs:
         if: inputs.release-version != ''
         env:
           RELEASE_VERSION: ${{ inputs.release-version }}
+          FIREBASE_ANDROID_CONFIG: ${{ secrets.FIREBASE_ANDROID_CONFIG }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -104,7 +108,15 @@ jobs:
         run: |
           umask 077
           keystore=$(mktemp "$RUNNER_TEMP/oxwaldpass-keystore.XXXXXX")
-          trap 'rm -f -- "$keystore"' EXIT
+          firebase_config=android/app/google-services.json
+          trap 'rm -f -- "$keystore" "$firebase_config"' EXIT
+          if ! jq -e '(.project_info.project_id | strings | length > 0) and any(.client[]; .client_info.android_client_info.package_name == "ru.oxwald.pass" and (.client_info.mobilesdk_app_id | strings | length > 0))' \
+              >/dev/null 2>&1 <<< "$FIREBASE_ANDROID_CONFIG"; then
+            echo '::error::FIREBASE_ANDROID_CONFIG must contain the ru.oxwald.pass Android client.'
+            exit 1
+          fi
+          printf '%s' "$FIREBASE_ANDROID_CONFIG" > "$firebase_config"
+          unset FIREBASE_ANDROID_CONFIG
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
           unset ANDROID_KEYSTORE_BASE64
           export KEYSTORE_PATH="$keystore"

@@ -147,6 +147,7 @@ type NotifyStore interface {
 	MarkNotificationsRead(ctx context.Context, userID uuid.UUID, ids []uuid.UUID) (uint32, error)
 	ListUserNtfyTopics(ctx context.Context, userID uuid.UUID) ([]string, error)
 	ListUserReleasePushSubscriptions(ctx context.Context, userID uuid.UUID, appID string) ([]ReleasePushSubscription, error)
+	ClearReleasePushSubscription(ctx context.Context, subscription ReleasePushSubscription) error
 }
 
 // ActivityStore abstracts persistence for ActivityService.
@@ -325,23 +326,33 @@ WHERE user_id = $1 AND revoked_at IS NULL AND ntfy_topic <> ''`,
 
 func (s *PGStore) ListUserReleasePushSubscriptions(ctx context.Context, userID uuid.UUID, appID string) ([]ReleasePushSubscription, error) {
 	rows, err := s.pool.Query(ctx, `
-SELECT DISTINCT s.release_push_topic, s.release_push_p256dh, s.release_push_auth
+SELECT DISTINCT ON (s.release_fcm_token) s.id, s.release_fcm_token
 FROM sessions s
 JOIN devices d ON d.id = s.device_id AND d.user_id = s.user_id
 JOIN users u ON u.id = s.user_id
 WHERE s.user_id = $1 AND s.app_id = 'oxwald-pass' AND s.revoked_at IS NULL
-  AND s.sliding_expires_at > NOW() AND s.release_push_topic <> ''
+  AND s.sliding_expires_at > NOW() AND s.release_fcm_token <> ''
   AND d.platform = 'ANDROID' AND d.revoked_at IS NULL AND u.disabled_at IS NULL
   AND EXISTS (
     SELECT 1 FROM sessions app_session
     WHERE app_session.user_id = s.user_id AND app_session.app_id = $2
       AND app_session.revoked_at IS NULL AND app_session.sliding_expires_at > NOW()
       AND (app_session.device_id = d.id OR (app_session.device_id IS NULL AND $2 = 'oxwald.ibook'))
-  )`, userID, appID)
+  )
+ORDER BY s.release_fcm_token, s.created_at DESC, s.id DESC`, userID, appID)
 	if err != nil {
 		return nil, fmt.Errorf("ecosystem: list release push topics: %w", err)
 	}
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[ReleasePushSubscription])
+}
+
+// ClearReleasePushSubscription keeps a new token if it rotated while FCM was responding.
+func (s *PGStore) ClearReleasePushSubscription(ctx context.Context, subscription ReleasePushSubscription) error {
+	_, err := s.pool.Exec(ctx, `
+UPDATE sessions SET release_fcm_token = ''
+WHERE id = $1 AND release_fcm_token = $2`,
+		subscription.SessionID, subscription.Token)
+	return err
 }
 
 func (s *PGStore) UpsertActivityCard(ctx context.Context, rec ActivityCardRecord) (ActivityCardRecord, error) {

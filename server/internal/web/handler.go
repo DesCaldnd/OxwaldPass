@@ -107,7 +107,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	// Sessions JSON API
 	mux.HandleFunc("GET /pass/api/v1/sessions", h.handleAPIListSessions)
 	mux.HandleFunc("PUT /pass/api/v1/sessions/current/device", h.handleAPIBindSessionDevice)
-	mux.HandleFunc("PUT /pass/api/v1/sessions/current/device/push", h.handleAPISetReleasePushEndpoint)
+	mux.HandleFunc("PUT /pass/api/v1/sessions/current/device/push", h.handleAPISetReleasePushToken)
 	mux.HandleFunc("DELETE /pass/api/v1/sessions/{id}", h.handleAPIRevokeSession)
 	mux.HandleFunc("POST /pass/api/v1/sessions/revoke-all", h.handleAPIRevokeAllSessions)
 	if h.deps.VaultUsage != nil {

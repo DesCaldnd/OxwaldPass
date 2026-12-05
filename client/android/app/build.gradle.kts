@@ -1,7 +1,13 @@
 plugins {
     id("com.android.application")
+    id("com.google.gms.google-services") apply false
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// Only configured builds generate Firebase project resources.
+if (file("google-services.json").isFile) {
+    apply(plugin = "com.google.gms.google-services")
 }
 
 android {
@@ -53,17 +59,9 @@ kotlin {
 
 dependencies {
     implementation("androidx.core:core:1.13.1")
-    implementation("org.unifiedpush.android:connector:3.3.5")
+    implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
+    implementation("com.google.firebase:firebase-messaging")
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20250517")
-}
-
-// UnifiedPush and AndroidX Security use the JVM and Android variants of Tink.
-configurations.configureEach {
-    resolutionStrategy.dependencySubstitution {
-        substitute(module("com.google.crypto.tink:tink"))
-            .using(module("com.google.crypto.tink:tink-android:1.23.0"))
-    }
 }
 
 flutter {

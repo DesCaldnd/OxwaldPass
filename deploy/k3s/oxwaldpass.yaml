@@ -80,6 +80,18 @@ spec:
                 secretKeyRef:
                   name: oxwaldpass-runtime
                   key: SIGNING_KEY_SEED
+            - name: FIREBASE_PROJECT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: oxwaldpass-fcm
+                  key: project-id
+                  optional: true
+            - name: FIREBASE_CREDENTIALS_FILE
+              valueFrom:
+                secretKeyRef:
+                  name: oxwaldpass-fcm
+                  key: credentials-file
+                  optional: true
             - name: HDD_STORAGE_DIR
               value: /mnt/hdd/oxwaldpass
             - name: WEBAUTHN_ANDROID_SHA256
@@ -97,6 +109,9 @@ spec:
           volumeMounts:
             - name: blobs
               mountPath: /mnt/hdd/oxwaldpass
+            - name: firebase-credentials
+              mountPath: /run/oxwaldpass/firebase
+              readOnly: true
           resources:
             requests:
               cpu: 50m
@@ -129,3 +144,11 @@ spec:
         - name: blobs
           persistentVolumeClaim:
             claimName: oxwaldpass-blobs
+        - name: firebase-credentials
+          secret:
+            secretName: oxwaldpass-fcm
+            optional: true
+            defaultMode: 0440
+            items:
+              - key: service-account.json
+                path: service-account.json
