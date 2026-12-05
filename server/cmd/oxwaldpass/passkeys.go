@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -36,8 +35,18 @@ func (a *webAdapter) configurePasskeys() error {
 		a.androidFingerprint = fingerprint
 	}
 	a.passkeys, err = auth.NewWebAuthnManager(issuer.Hostname(), "OxwaldPass", origins, auth.NewPGWebAuthnStore(a.pool))
-	if err != nil || a.cfg.WebAuthnIBookSHA256 == "" {
+	if err != nil {
 		return err
+	}
+	if err := a.configureIBookPasskeys(issuer, origins[0]); err != nil {
+		return err
+	}
+	return a.configureNativeDeviceApps(issuer, origins[0])
+}
+
+func (a *webAdapter) configureIBookPasskeys(issuer *url.URL, webOrigin string) error {
+	if a.cfg.WebAuthnIBookSHA256 == "" {
+		return nil
 	}
 	fingerprint, origin, err := androidPasskeyTrust(a.cfg.WebAuthnIBookSHA256)
 	if err != nil {
@@ -49,15 +58,13 @@ func (a *webAdapter) configurePasskeys() error {
 	a.ibookPasskeys, err = webauthn.New(&webauthn.Config{
 		RPID:            issuer.Hostname(),
 		RPDisplayName:   "OxwaldPass",
-		RPOrigins:       []string{origins[0]},
+		RPOrigins:       []string{webOrigin},
 		RPOpaqueOrigins: []string{origin},
 	})
 	if err != nil {
 		return err
 	}
-	if _, err := rand.Read(a.ibookPasskeyDecoyKey[:]); err != nil {
-		return err
-	}
+
 	a.ibookFingerprint, a.ibookPasskeyOrigin = fingerprint, origin
 	return nil
 }

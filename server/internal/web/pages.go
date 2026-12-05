@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 )
 
@@ -241,6 +242,23 @@ func (h *Handler) handleConsentSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, redirectURL, http.StatusFound)
+}
+
+var devicePasskeyUserCode = regexp.MustCompile("^[A-Z0-9]{4}-[A-Z0-9]{4}$")
+
+func (h *Handler) handleDevicePasskeyPage(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	codes := r.URL.Query()["user_code"]
+	if len(codes) != 1 || !devicePasskeyUserCode.MatchString(strings.ToUpper(codes[0])) {
+		http.Error(w, "invalid device confirmation code", http.StatusBadRequest)
+		return
+	}
+	h.renderHTML(w, http.StatusOK, "device_passkey.html", loginPageData{
+		Title:  "Вход с ключом доступа",
+		Layout: "auth",
+		Next:   "/pass/device?user_code=" + url.QueryEscape(strings.ToUpper(codes[0])),
+	})
 }
 
 func (h *Handler) handleDevicePage(w http.ResponseWriter, r *http.Request) {

@@ -205,3 +205,30 @@ func TestSafeNextURLRejectsExternalReturnPaths(t *testing.T) {
 		t.Errorf("local path %q became %q", local, got)
 	}
 }
+
+func TestDevicePasskeyPageKeepsFixedDeviceConfirmation(t *testing.T) {
+	handler, _ := newTestHandler(t)
+	for _, target := range []string{
+		"/pass/device/passkey",
+		"/pass/device/passkey?user_code=123",
+		"/pass/device/passkey?user_code=BDFG-HJLM&user_code=BDFG-HJLM",
+	} {
+		reply := httptest.NewRecorder()
+		handler.ServeHTTP(reply, httptest.NewRequest(http.MethodGet, target, nil))
+		if reply.Code != http.StatusBadRequest {
+			t.Fatalf("malformed device flow URL returned %d", reply.Code)
+		}
+	}
+	reply := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet,
+		"/pass/device/passkey?user_code=bdfg-hjlm&next=https%3A%2F%2Fexample.invalid", nil)
+	handler.ServeHTTP(reply, req)
+	body := reply.Body.String()
+	if reply.Code != http.StatusOK || reply.Header().Get("Cache-Control") != "no-store" ||
+		reply.Header().Get("Referrer-Policy") != "no-referrer" ||
+		!strings.Contains(body, "/pass/device?user_code=BDFG-HJLM") ||
+		!strings.Contains(body, `id="btn-passkey"`) ||
+		strings.Contains(body, `type="password"`) || strings.Contains(body, "example.invalid") {
+		t.Fatalf("incorrect passkey-only device login response: HTTP %d: %s", reply.Code, body)
+	}
+}

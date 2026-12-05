@@ -28,13 +28,43 @@ class _MemorySession implements SessionStorage {
   Future<void> delete(String issuer) async => value = null;
 }
 
-http.Response _json(JsonObject value, [int status = 200]) => http.Response.bytes(
-  utf8.encode(jsonEncode(value)),
-  status,
-  headers: {'content-type': 'application/json; charset=utf-8'},
-);
+http.Response _json(JsonObject value, [int status = 200]) =>
+    http.Response.bytes(
+      utf8.encode(jsonEncode(value)),
+      status,
+      headers: {'content-type': 'application/json; charset=utf-8'},
+    );
 
 void main() {
+  test('OAuth Device Flow QR accepts only the trusted Pass device route', () {
+    const base = 'https://oxwald.ru/pass/device?user_code=BCDF-GHJL';
+    final accepted = '$base&proof=${'a' * 64}';
+    expect(NativeDeviceQrScan.parse(accepted)?.userCode, 'BCDF-GHJL');
+    for (final link in [
+      base,
+      '$base&proof=too-short',
+      accepted.replaceFirst('https:', 'http:'),
+      accepted.replaceFirst('oxwald.ru', 'oxwald.ru.example.invalid'),
+      accepted.replaceFirst('/device', '/device/passkey'),
+      '$accepted&user_code=NPQR-STVW',
+      '$accepted&redirect_uri=https://example.invalid',
+      '$accepted#fragment',
+    ]) {
+      expect(NativeDeviceQrScan.parse(link), isNull, reason: link);
+    }
+    const challenge = '0123456789abcdef';
+    final details = NativeDeviceQrDetails(
+      userCode: 'BCDF-GHJL',
+      clientId: 'oxwald.buffer',
+      appName: 'OxwaldBuffer',
+      proofChallenge: challenge,
+      scopes: const [],
+    );
+    expect(
+      String.fromCharCodes(details.approvalMessage('session', true)),
+      'oxwald-native-device-qr-v1\nsession\noxwald.buffer\nBCDF-GHJL\n$challenge\ntrue',
+    );
+  });
   test('accepts only OxwaldPass QR links with a single ID and scan token', () {
     final link = const NativeQrScan(_id, _scanToken).uri.toString();
     final scan = NativeQrScan.parse(link)!;

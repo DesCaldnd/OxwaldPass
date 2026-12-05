@@ -41,6 +41,7 @@ class _OxwaldPassAppState extends State<OxwaldPassApp> {
   late final _admin = PassAdminData(_api);
   late final _updater = ReleaseUpdater.production();
   late final _companionUpdater = CompanionUpdater.production(_api);
+  late final _bufferUpdater = CompanionUpdater.bufferProduction(_api);
   late final _releasePush = ReleasePush(_api);
   AppLifecycleListener? _lifecycle;
   int _updatesRequest = 0;
@@ -104,9 +105,8 @@ class _OxwaldPassAppState extends State<OxwaldPassApp> {
 
   Future<void> _restoreTheme(String userId) async {
     try {
-      final response = await proto.UserServiceClient(
-        _api.grpcChannel,
-      ).getMyProfile(proto.GetMyProfileRequest(), options: _api.grpcOptions);
+      final response = await proto.UserServiceClient(_api.grpcChannel)
+          .getMyProfile(proto.GetMyProfileRequest(), options: _api.grpcOptions);
       if (mounted && _themeUser == userId) {
         _setTheme(response.profile.theme.themeMode);
       }
@@ -148,6 +148,7 @@ class _OxwaldPassAppState extends State<OxwaldPassApp> {
     if (ReleasePush.supported) _releasePush.dispose();
     _updater.close();
     _companionUpdater?.close();
+    _bufferUpdater?.close();
     _api.close();
     super.dispose();
   }
@@ -209,6 +210,7 @@ class _OxwaldPassAppState extends State<OxwaldPassApp> {
       catalog: _catalog,
       updater: _updater,
       companionUpdater: _companionUpdater,
+      bufferUpdater: _bufferUpdater,
       installedVersion: () async => (await PackageInfo.fromPlatform()).version,
       onLogout: _api.logout,
       onOpenDropzone: openDropzone,
@@ -221,7 +223,9 @@ class _OxwaldPassAppState extends State<OxwaldPassApp> {
       },
       feedBuilder: (_, openUpdates) => FeedScreen(
         api: _api,
-        openUpdates: _companionUpdater == null ? null : openUpdates,
+        openUpdates: _companionUpdater == null && _bufferUpdater == null
+            ? null
+            : openUpdates,
       ),
       profileBuilder: (_, openUpdates, openAdmin) => ProfileScreen(
         api: _api,

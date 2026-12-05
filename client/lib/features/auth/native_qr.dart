@@ -189,6 +189,7 @@ class _QrApproverState extends State<QrApprover> {
   late final _text = TextEditingController(text: widget.initialLink);
   NativeQrScan? _scan;
   NativeQrDetails? _details;
+  NativeDeviceQrDetails? _deviceDetails;
   bool _camera = false;
   bool _busy = false;
   String? _message;
@@ -207,9 +208,12 @@ class _QrApproverState extends State<QrApprover> {
   }
 
   Future<void> _inspect(String raw) async {
-    if (_busy || _terminal || _details != null) return;
+    if (_busy || _terminal || _details != null || _deviceDetails != null) {
+      return;
+    }
     final scan = NativeQrScan.parse(raw);
-    if (scan == null) {
+    final device = scan == null ? NativeDeviceQrScan.parse(raw) : null;
+    if (scan == null && device == null) {
       if (!_camera) {
         setState(() => _message = 'Введите ссылку из QR-кода OxwaldPass.');
       }
@@ -221,12 +225,18 @@ class _QrApproverState extends State<QrApprover> {
       _message = null;
     });
     try {
-      final details = await _client.inspect(scan);
-      if (!mounted) return;
-      setState(() {
-        _scan = scan;
-        _details = details;
-      });
+      if (scan != null) {
+        final details = await _client.inspect(scan);
+        if (!mounted) return;
+        setState(() {
+          _scan = scan;
+          _details = details;
+        });
+      } else {
+        final details = await _client.inspectDevice(device!);
+        if (!mounted) return;
+        setState(() => _deviceDetails = details);
+      }
     } catch (_) {
       if (mounted) setState(() => _message = 'Запрос входа недоступен.');
     } finally {
@@ -235,13 +245,16 @@ class _QrApproverState extends State<QrApprover> {
   }
 
   Future<void> _decide(int number, bool approve) async {
-    if (_busy || _scan == null) return;
+    final device = _deviceDetails;
+    if (_busy || (_scan == null && device == null)) return;
     setState(() {
       _busy = true;
       _message = null;
     });
     try {
-      final approved = await _client.decide(_scan!, number, approve);
+      final approved = device == null
+          ? await _client.decide(_scan!, number, approve)
+          : await _client.decideDevice(device, approve);
       if (!mounted) return;
       setState(() {
         _terminal = true;
@@ -270,11 +283,32 @@ class _QrApproverState extends State<QrApprover> {
       );
     }
     final details = _details;
+    final device = _deviceDetails;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: OxwaldSpacing.s12,
       children: [
-        if (details != null) ...[
+        if (device != null) ...[
+          Text(device.appName, style: context.oxText.titleSmall),
+          if (widget.api.session.value case final account?)
+            Text(account.displayName, style: context.oxText.bodySmall),
+          Text(
+            'Сверьте этот код с кодом на экране входа.',
+            style: context.oxText.body,
+          ),
+          Text(device.userCode, style: context.oxText.titleLarge),
+          if (device.scopes.isNotEmpty)
+            Text(device.scopes.join(' · '), style: context.oxText.bodySmall),
+          OxwaldButton(
+            label: 'Код совпадает, подтвердить вход',
+            onPressed: _busy ? null : () => _decide(0, true),
+          ),
+          OxwaldButton(
+            label: 'Отклонить вход',
+            variant: OxwaldButtonVariant.tonal,
+            onPressed: _busy ? null : () => _decide(0, false),
+          ),
+        ] else if (details != null) ...[
           Text(details.deviceName, style: context.oxText.titleSmall),
           Text(
             'Выберите число, которое видите на экране входа.',

@@ -77,6 +77,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /pass/consent", h.handleConsentPage)
 	mux.HandleFunc("POST /pass/consent", h.handleConsentSubmit)
 	mux.HandleFunc("GET /pass/device", h.handleDevicePage)
+	mux.HandleFunc("GET /pass/device/passkey", h.handleDevicePasskeyPage)
 	mux.HandleFunc("POST /pass/device", h.handleDeviceSubmit)
 	mux.HandleFunc("GET /pass/admin", h.handleAdminPage)
 	mux.HandleFunc("GET /pulse", h.handlePulsePage)
@@ -92,6 +93,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /pass/api/v1/auth/totp", h.handleAPITOTPDisable)
 	h.registerNativeQR(mux)
 	h.registerDeviceLogin(mux)
+	h.registerNativeDeviceQR(mux)
 	mux.HandleFunc("POST /pass/api/v1/auth/native-consent", h.handleNativeConsentBegin)
 	mux.HandleFunc("POST /pass/api/v1/auth/native-consent/{id}", h.handleNativeConsentComplete)
 	mux.HandleFunc("POST /pass/api/v1/auth/passkeys/login/start", h.handlePasskeyLoginBegin)
@@ -140,6 +142,7 @@ func parseTemplates() (map[string]*template.Template, error) {
 	}
 	pages := []string{
 		"login.html",
+		"device_passkey.html",
 		"register.html",
 		"consent.html",
 		"device.html",

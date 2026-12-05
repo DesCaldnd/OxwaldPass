@@ -37,6 +37,7 @@ type ibookGitHubRelease struct {
 }
 
 type ibookGitHubPublisher struct {
+	target  *configuredGitHubPublisher
 	keys    *githubActionsKeys
 	client  *http.Client
 	claim   func(context.Context, [32]byte, [32]byte, time.Time) (bool, error)
@@ -71,8 +72,16 @@ RETURNING true`
 }
 
 func (p *ibookGitHubPublisher) register(mux *http.ServeMux) {
-	mux.HandleFunc("POST "+ibookPublisherPath, p.serve)
-	mux.HandleFunc("POST "+ibookPublisherVerifyPath, p.serve)
+	path := p.path()
+	mux.HandleFunc("POST "+path, p.serve)
+	mux.HandleFunc("POST "+path+"/verify", p.serve)
+}
+
+func (p *ibookGitHubPublisher) path() string {
+	if p.target != nil {
+		return "/pass/releases/" + p.target.appID
+	}
+	return ibookPublisherPath
 }
 
 func (p *ibookGitHubPublisher) serve(w http.ResponseWriter, r *http.Request) {
@@ -91,7 +100,11 @@ func (p *ibookGitHubPublisher) serve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "GitHub Actions identity is required", http.StatusUnauthorized)
 		return
 	}
-	claims, err := verifyIBookPublisher(ctx, p.keys, raw)
+	policy := legacyIBookPublisherPolicy
+	if p.target != nil {
+		policy = p.target.policy
+	}
+	claims, err := verifyGitHubPublisher(ctx, p.keys, raw, policy)
 	if err != nil {
 		switch {
 		case errors.Is(err, errGitHubUnavailable):
@@ -111,7 +124,7 @@ func (p *ibookGitHubPublisher) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	body := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10))
 	body.DisallowUnknownFields()
-	if r.URL.Path == ibookPublisherVerifyPath {
+	if r.URL.Path == p.path()+"/verify" {
 		var proof struct {
 			SourceSHA string `json:"sourceSha"`
 		}
@@ -120,6 +133,10 @@ func (p *ibookGitHubPublisher) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if p.target != nil {
+		p.serveConfigured(ctx, w, body, claims)
 		return
 	}
 	var release ibookGitHubRelease
@@ -189,6 +206,10 @@ func (release ibookGitHubRelease) valid(signedSHA string) bool {
 }
 
 func (p *ibookGitHubPublisher) verifyRelease(ctx context.Context, release ibookGitHubRelease) error {
+	return p.verifyPublishedAsset(ctx, release, ibookReleaseAssetName)
+}
+
+func (p *ibookGitHubPublisher) verifyPublishedAsset(ctx context.Context, release ibookGitHubRelease, assetName string) error {
 	tag := "v" + release.Version
 	payload, err := p.readGitHub(ctx, "/releases/tags/"+tag, "application/vnd.github+json", 1<<20)
 	if err != nil {
@@ -214,7 +235,7 @@ func (p *ibookGitHubPublisher) verifyRelease(ctx context.Context, release ibookG
 	}
 	var found bool
 	for _, asset := range published.Assets {
-		if asset.Name != ibookReleaseAssetName {
+		if asset.Name != assetName {
 			continue
 		}
 		if found || asset.URL != release.DownloadURL {
@@ -242,7 +263,11 @@ func (p *ibookGitHubPublisher) verifyRelease(ctx context.Context, release ibookG
 }
 
 func (p *ibookGitHubPublisher) readGitHub(ctx context.Context, path, accept string, bound int64) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ibookGitHubAPI+path, nil)
+	api := ibookGitHubAPI
+	if p.target != nil {
+		api = "https://api.github.com/repos/" + p.target.policy.repository
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, api+path, nil)
 	if err != nil {
 		return nil, errGitHubUnavailable
 	}

@@ -9,6 +9,7 @@ environment:
 
 dependencies:
   crypto: ^3.0.6
+  cryptography: ^2.9.0
   desktop_drop: ^0.7.0
   fixnum: ^1.1.1
   file_selector: ^1.1.0
@@ -22,7 +23,7 @@ dependencies:
   oxwald_auth:
     git:
       url: https://github.com/DesCaldnd/OxwaldApi.git
-      ref: master
+      ref: dd3f00324040eda3288f2f1a7b43f4ac9809aaf1
       path: dart/oxwald_auth
   oxwald_design:
     git:
@@ -31,27 +32,27 @@ dependencies:
   oxwald_intents:
     git:
       url: https://github.com/DesCaldnd/OxwaldApi.git
-      ref: master
+      ref: dd3f00324040eda3288f2f1a7b43f4ac9809aaf1
       path: dart/oxwald_intents
   oxwald_p2p:
     git:
       url: https://github.com/DesCaldnd/OxwaldApi.git
-      ref: master
+      ref: dd3f00324040eda3288f2f1a7b43f4ac9809aaf1
       path: dart/oxwald_p2p
   oxwald_proto:
     git:
       url: https://github.com/DesCaldnd/OxwaldApi.git
-      ref: master
+      ref: dd3f00324040eda3288f2f1a7b43f4ac9809aaf1
       path: dart/oxwald_proto
   oxwald_pulse:
     git:
       url: https://github.com/DesCaldnd/OxwaldApi.git
-      ref: master
+      ref: dd3f00324040eda3288f2f1a7b43f4ac9809aaf1
       path: dart/oxwald_pulse
   oxwald_vault:
     git:
       url: https://github.com/DesCaldnd/OxwaldApi.git
-      ref: master
+      ref: dd3f00324040eda3288f2f1a7b43f4ac9809aaf1
       path: dart/oxwald_vault
   package_info_plus: ^9.0.1
   passkeys: ^2.24.2
@@ -65,7 +66,7 @@ dependency_overrides:
   oxwald_proto:
     git:
       url: https://github.com/DesCaldnd/OxwaldApi.git
-      ref: master
+      ref: dd3f00324040eda3288f2f1a7b43f4ac9809aaf1
       path: dart/oxwald_proto
 
 dev_dependencies:

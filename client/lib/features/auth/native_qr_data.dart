@@ -71,6 +71,63 @@ class NativeQrDetails {
   final List<int> choices;
 }
 
+class NativeDeviceQrScan {
+  const NativeDeviceQrScan(this.userCode, this.proof);
+
+  final String userCode;
+  final String proof;
+
+  static NativeDeviceQrScan? parse(String raw) {
+    final uri = Uri.tryParse(raw.trim());
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host != 'oxwald.ru' ||
+        uri.path != '/pass/device' ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasPort ||
+        uri.hasFragment) {
+      return null;
+    }
+    final Map<String, List<String>> args;
+    try {
+      args = uri.queryParametersAll;
+    } on FormatException {
+      return null;
+    }
+    final codes = args['user_code'];
+    final proofs = args['proof'];
+    if (args.length != 2 || codes?.length != 1 || proofs?.length != 1) {
+      return null;
+    }
+    final code = codes!.single;
+    final proof = proofs!.single;
+    return RegExp(r'^[A-Z0-9]{4}-[A-Z0-9]{4}$').hasMatch(code) &&
+            RegExp(r'^[0-9a-f]{64}$').hasMatch(proof)
+        ? NativeDeviceQrScan(code, proof)
+        : null;
+  }
+}
+
+class NativeDeviceQrDetails {
+  const NativeDeviceQrDetails({
+    required this.userCode,
+    required this.clientId,
+    required this.appName,
+    required this.proofChallenge,
+    required this.scopes,
+  });
+
+  final String userCode;
+  final String clientId;
+  final String appName;
+  final String proofChallenge;
+  final List<String> scopes;
+
+  List<int> approvalMessage(String sessionId, bool approve) => utf8.encode(
+    'oxwald-native-device-qr-v1\n$sessionId\n$clientId\n$userCode\n$proofChallenge\n$approve',
+  );
+}
+
 class NativeQrClient {
   NativeQrClient(this.api);
 
@@ -122,6 +179,67 @@ class NativeQrClient {
       data['device_name'] as String,
       List<int>.from(data['choices'] as List<Object?>),
     );
+  }
+
+  Future<NativeDeviceQrDetails> inspectDevice(NativeDeviceQrScan scan) async {
+    final data = await api.request(
+      'POST',
+      'auth/device/qr/inspect',
+      body: {'user_code': scan.userCode, 'proof_challenge': scan.proof},
+    );
+    final client = data['client_id'];
+    final name = data['app_name'];
+    final proof = data['proof_challenge'];
+    if (data['user_code'] != scan.userCode ||
+        client is! String ||
+        !RegExp(r'^[a-z][a-z0-9]*(\.[a-z][a-z0-9_-]*)+$').hasMatch(client) ||
+        name is! String ||
+        name.isEmpty ||
+        proof is! String ||
+        proof != scan.proof) {
+      throw const FormatException('Invalid device authorization details');
+    }
+    final scopes = data['scopes'];
+    return NativeDeviceQrDetails(
+      userCode: scan.userCode,
+      clientId: client,
+      appName: name,
+      proofChallenge: proof,
+      scopes: scopes is List
+          ? scopes
+                .whereType<JsonObject>()
+                .map((scope) => scope['label'])
+                .whereType<String>()
+                .toList(growable: false)
+          : const [],
+    );
+  }
+
+  Future<bool> decideDevice(NativeDeviceQrDetails details, bool approve) async {
+    final session = api.session.value;
+    if (session == null) throw StateError('Sign-in is required.');
+    final device = DeviceRegistration.of(api);
+    final id = await device.ensureRegistered();
+    final signature = await device.sign(
+      session.userId,
+      details.approvalMessage(session.sessionId, approve),
+    );
+    if (api.session.value?.sessionId != session.sessionId) {
+      throw StateError('The signed-in account changed.');
+    }
+    final response = await api.request(
+      'POST',
+      'auth/device/qr/approve',
+      body: {
+        'user_code': details.userCode,
+        'client_id': details.clientId,
+        'proof_challenge': details.proofChallenge,
+        'device_id': id,
+        'approve': approve,
+        'signature': base64Encode(signature),
+      },
+    );
+    return response['state'] == 'approved';
   }
 
   Future<bool> decide(NativeQrScan scan, int number, bool approve) async {

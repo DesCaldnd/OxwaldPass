@@ -1,0 +1,24 @@
+{{define "content"}}
+<div class="col" style="align-items:center;text-align:center">
+  <svg style="width:68px;height:68px"><use href="#oxwald-logo"/></svg>
+  <h1 style="font-size:24px;font-weight:700;margin-top:14px;letter-spacing:-.3px">Вход с ключом доступа</h1>
+  <p class="t-sub mt6">Войдите в OxwaldPass и подтвердите запрос устройства.</p>
+</div>
+<div class="alert error mt16 hidden" id="login-alert" aria-live="polite"></div>
+<div class="col gap12 mt16">
+  <input type="hidden" name="next" value="{{.Next}}">
+  <div>
+    <label class="field-label" for="identifier">Логин или email</label>
+    <input class="input" id="identifier" type="text" autocomplete="username" maxlength="320">
+  </div>
+  <button type="button" class="btn primary block" id="btn-passkey">Войти с ключом доступа</button>
+</div>
+<script>
+function showLoginError(message) {
+  const alert = document.getElementById('login-alert');
+  alert.textContent = message;
+  alert.classList.remove('hidden');
+}
+</script>
+<script src="/pass/assets/passkeys.js" defer></script>
+{{end}}
