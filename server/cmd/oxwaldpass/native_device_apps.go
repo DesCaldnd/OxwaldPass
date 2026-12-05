@@ -47,7 +47,10 @@ func (a *webAdapter) configureNativeDeviceApps(issuer *url.URL, webOrigin string
 	}
 	apps := make(map[string]nativeDeviceApp, len(configured))
 	packages := map[string]bool{"ru.oxwald.pass": true, "ru.oxwald.oxwaldibook": true}
-	certificates := map[string]bool{a.androidFingerprint: true, a.ibookFingerprint: true}
+	// Ecosystem packages can deliberately use the first-party Pass signer.
+	// Android authenticates each package through its own Digital Asset Link.
+	// Independent signer origins remain exclusive to prevent mixing their apps.
+	certificates := map[string]bool{a.ibookFingerprint: true}
 	for appID, policy := range configured {
 		if !nativeDeviceAppID.MatchString(appID) || len(appID) > 100 || appID == ibookDeviceClientID || appID == "oxwald.pass" {
 			return fmt.Errorf("invalid native device login app %q", appID)
@@ -69,7 +72,9 @@ func (a *webAdapter) configureNativeDeviceApps(issuer *url.URL, webOrigin string
 		}
 		apps[appID] = nativeDeviceApp{policy.AndroidPackage, fingerprint, origin, passkeys}
 		packages[policy.AndroidPackage] = true
-		certificates[fingerprint] = true
+		if fingerprint != a.androidFingerprint {
+			certificates[fingerprint] = true
+		}
 	}
 	a.nativeDeviceApps = apps
 	return nil

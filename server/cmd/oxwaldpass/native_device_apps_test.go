@@ -13,6 +13,7 @@ func TestConfiguredNativeDeviceAppTrust(t *testing.T) {
 	valid := fmt.Sprintf(`{"oxwald.buffer":{"android_package":"ru.oxwald.buffer","android_cert_sha256":%q},"oxwald.desktop":{}}`, strings.Repeat("fc", 32))
 	cfg := config.Config{
 		IssuerURL:                 "https://oxwald.ru/pass",
+		WebAuthnAndroidSHA256:     strings.Repeat("fc", 32),
 		WebAuthnIBookSHA256:       config.DefaultIBookAndroidSHA256,
 		NativeDeviceLoginAppsJSON: valid,
 	}
@@ -23,6 +24,7 @@ func TestConfiguredNativeDeviceAppTrust(t *testing.T) {
 	buffer := adapter.devicePasskeyApp(appID)
 	ibook := adapter.devicePasskeyApp(ibookDeviceClientID)
 	if buffer.passkeys == nil || ibook.passkeys == nil || buffer.origin == ibook.origin ||
+		buffer.fingerprint != adapter.androidFingerprint ||
 		!strings.HasPrefix(buffer.origin, "android:apk-key-hash:") {
 		t.Fatal("configured Android verifier was not isolated from IBook")
 	}
