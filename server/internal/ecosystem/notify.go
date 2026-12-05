@@ -79,15 +79,27 @@ func (c *NtfyClient) WakeUp(ctx context.Context, topic string, rec NotificationR
 		return err
 	}
 
+	return c.publish(ctx, topic, payload, rec.Priority, false)
+}
+
+func (c *NtfyClient) publish(ctx context.Context, topic string, payload []byte, priority string, unifiedPush bool) error {
+	if c.baseURL == "" {
+		return nil
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/"+strings.TrimLeft(topic, "/"), bytes.NewReader(payload))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Title", "OxwaldPass Sync")
-	if rec.Priority == "CRITICAL" {
+	if unifiedPush {
+		req.Header.Set("X-UnifiedPush", "1")
+		req.Header.Set("Content-Type", "application/octet-stream")
+		req.Header.Set("Content-Encoding", "aes128gcm")
+	}
+	if priority == "CRITICAL" {
 		req.Header.Set("Priority", "urgent")
-	} else if rec.Priority == "HIGH" {
+	} else if priority == "HIGH" {
 		req.Header.Set("Priority", "high")
 	}
 

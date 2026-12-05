@@ -59,6 +59,8 @@ type ReleaseRecord struct {
 type ReleaseNotice struct {
 	ID, UserID                      uuid.UUID
 	AppID, Title, Body, CollapseKey string
+	Platform                        idv1.DevicePlatform
+	Version                         string
 	PublishedAt                     time.Time
 }
 
@@ -338,6 +340,8 @@ func insertReleaseNotices(ctx context.Context, tx pgx.Tx, rel ReleaseRecord, app
 	platform := platformToDB(rel.Platform)
 	template := ReleaseNotice{
 		AppID:       rel.AppID,
+		Platform:    rel.Platform,
+		Version:     rel.Version,
 		Title:       "Доступно обновление " + appName,
 		Body:        fmt.Sprintf("Версия %s доступна в Центре обновлений OxwaldPass.", rel.Version),
 		CollapseKey: fmt.Sprintf("app-release:%s:%s:%s", rel.AppID, strings.ToLower(platform), rel.Version),

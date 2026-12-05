@@ -86,6 +86,7 @@ Future<void> _render(
   required _CatalogFixture catalog,
   bool hasUpdate = true,
   bool owner = false,
+  int updatesRequest = 0,
   Map<HubDestination, WidgetBuilder> screens = const {},
 }) async {
   tester.view.devicePixelRatio = 1;
@@ -108,6 +109,7 @@ Future<void> _render(
         installedVersion: () async => '1.0.0',
         onLogout: () async {},
         screens: screens,
+        updatesRequest: updatesRequest,
       ),
     ),
   );
@@ -115,6 +117,21 @@ Future<void> _render(
 }
 
 void main() {
+  testWidgets(
+    'notification opens Center at launch and again in a running hub',
+    (tester) async {
+      final catalog = _CatalogFixture();
+      const size = Size(390, 844);
+      await _render(tester, size: size, catalog: catalog, updatesRequest: 1);
+      expect(find.text('Центр обновлений'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Центр обновлений'), findsNothing);
+      await _render(tester, size: size, catalog: catalog, updatesRequest: 2);
+      expect(find.text('Центр обновлений'), findsOneWidget);
+    },
+  );
+
   testWidgets('resuming the hub activates Continue after app installation', (
     tester,
   ) async {

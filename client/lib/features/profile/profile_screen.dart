@@ -3,6 +3,7 @@ import 'package:oxwald_design/oxwald_design.dart';
 import 'package:oxwald_proto/oxwald_proto.dart' as proto;
 
 import '../../core/pass_api.dart';
+import '../../core/updates/release_push.dart';
 import 'account_settings_dialog.dart';
 import 'groups_panel.dart';
 import 'totp_panel.dart';
@@ -15,6 +16,7 @@ class ProfileScreen extends StatefulWidget {
     required this.session,
     required this.onOpenUpdates,
     this.onOpenAdmin,
+    this.releasePush,
     this.onThemeChanged,
   });
 
@@ -22,6 +24,7 @@ class ProfileScreen extends StatefulWidget {
   final PassSession session;
   final VoidCallback onOpenUpdates;
   final VoidCallback? onOpenAdmin;
+  final ReleasePush? releasePush;
   final ValueChanged<proto.ThemeMode>? onThemeChanged;
 
   @override
@@ -247,6 +250,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             showChevron: true,
             onTap: widget.onOpenUpdates,
           ),
+          if (widget.releasePush case final push?) _ReleasePushTile(push: push),
         ],
       ),
       const SizedBox(height: OxwaldSpacing.s16),
@@ -269,6 +273,38 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ],
       ),
     ],
+  );
+}
+
+class _ReleasePushTile extends StatelessWidget {
+  const _ReleasePushTile({required this.push});
+
+  final ReleasePush push;
+
+  Future<void> _toggle(BuildContext context, ReleasePushState state) async {
+    final problem = await push.setEnabled(!state.enabled);
+    if (!context.mounted || problem == null) return;
+    OxwaldToast.show(context, message: problem, tone: OxwaldTone.warn);
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: push.state,
+    builder: (context, state, _) => OxwaldListTile(
+      title: 'Push об обновлениях',
+      subtitle: switch (state) {
+        ReleasePushState.off => 'Нужен ntfy с сервером oxwald.ru/ntfy',
+        ReleasePushState.waiting => 'Подключение к ntfy…',
+        ReleasePushState.on => 'Включены',
+        ReleasePushState.failed => 'Проверьте сервер oxwald.ru/ntfy в ntfy',
+      },
+      leading: const OxwaldIconTile(icon: Icons.notifications_outlined),
+      trailing: OxwaldSwitch(
+        semanticLabel: 'Push об обновлениях',
+        value: state.enabled,
+        onChanged: (_) => _toggle(context, state),
+      ),
+    ),
   );
 }
 

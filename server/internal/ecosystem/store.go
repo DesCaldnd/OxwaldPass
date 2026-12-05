@@ -146,6 +146,7 @@ type NotifyStore interface {
 	ListNotificationsSince(ctx context.Context, userID uuid.UUID, since time.Time, appIDs []string) ([]NotificationRecord, error)
 	MarkNotificationsRead(ctx context.Context, userID uuid.UUID, ids []uuid.UUID) (uint32, error)
 	ListUserNtfyTopics(ctx context.Context, userID uuid.UUID) ([]string, error)
+	ListUserReleasePushSubscriptions(ctx context.Context, userID uuid.UUID, appID string) ([]ReleasePushSubscription, error)
 }
 
 // ActivityStore abstracts persistence for ActivityService.
@@ -320,6 +321,27 @@ WHERE user_id = $1 AND revoked_at IS NULL AND ntfy_topic <> ''`,
 		topics = append(topics, t)
 	}
 	return topics, rows.Err()
+}
+
+func (s *PGStore) ListUserReleasePushSubscriptions(ctx context.Context, userID uuid.UUID, appID string) ([]ReleasePushSubscription, error) {
+	rows, err := s.pool.Query(ctx, `
+SELECT DISTINCT s.release_push_topic, s.release_push_p256dh, s.release_push_auth
+FROM sessions s
+JOIN devices d ON d.id = s.device_id AND d.user_id = s.user_id
+JOIN users u ON u.id = s.user_id
+WHERE s.user_id = $1 AND s.app_id = 'oxwald-pass' AND s.revoked_at IS NULL
+  AND s.sliding_expires_at > NOW() AND s.release_push_topic <> ''
+  AND d.platform = 'ANDROID' AND d.revoked_at IS NULL AND u.disabled_at IS NULL
+  AND EXISTS (
+    SELECT 1 FROM sessions app_session
+    WHERE app_session.user_id = s.user_id AND app_session.app_id = $2
+      AND app_session.revoked_at IS NULL AND app_session.sliding_expires_at > NOW()
+      AND (app_session.device_id = d.id OR (app_session.device_id IS NULL AND $2 = 'oxwald.ibook'))
+  )`, userID, appID)
+	if err != nil {
+		return nil, fmt.Errorf("ecosystem: list release push topics: %w", err)
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[ReleasePushSubscription])
 }
 
 func (s *PGStore) UpsertActivityCard(ctx context.Context, rec ActivityCardRecord) (ActivityCardRecord, error) {

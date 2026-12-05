@@ -18,12 +18,18 @@ open class MainActivity : FlutterActivity() {
     private var updates: MethodChannel? = null
     private var launcher: MethodChannel? = null
     private var share: ShareBridge? = null
+    private var releasePush: ReleasePushBridge? = null
     private val pending = ArrayDeque<Map<String, Any?>>()
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         share = ShareBridge(this, messenger)
+        if (javaClass == MainActivity::class.java) {
+            releasePush = ReleasePushBridge(this, messenger) {
+                enqueueEvent(mapOf("type" to "releasePushChanged"))
+            }
+        }
         enqueue(intent)
         ingress = MethodChannel(messenger, "ru.oxwald.pass/ingress").apply {
             setMethodCallHandler { call, result ->
@@ -92,6 +98,8 @@ open class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        releasePush?.close()
+        releasePush = null
         share?.close()
         share = null
         updates?.setMethodCallHandler(null)
@@ -109,6 +117,13 @@ open class MainActivity : FlutterActivity() {
         enqueue(intent)
     }
 
+    override fun onRequestPermissionsResult(
+        requestCode: Int, permissions: Array<out String>, grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        releasePush?.onPermissionResult(requestCode)
+    }
+
     private fun enqueue(intent: Intent?) {
         if (intent == null) return
         val event = when (intent.action) {
@@ -119,9 +134,14 @@ open class MainActivity : FlutterActivity() {
                 mapOf("type" to "link", "uri" to it.toString().take(8192))
             }
             Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> shareEvent(intent)
+            ReleasePushService.OPEN_UPDATES -> mapOf("type" to "openUpdates")
             SSO_ACTION -> ssoEvent(intent)
             else -> null
         } ?: return
+        enqueueEvent(event)
+    }
+
+    private fun enqueueEvent(event: Map<String, Any?>) {
         if (pending.size >= 16) pending.removeFirst()
         pending.addLast(event)
         ingress?.invokeMethod("eventsAvailable", null)

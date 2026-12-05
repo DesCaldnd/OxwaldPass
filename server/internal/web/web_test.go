@@ -247,6 +247,10 @@ func (f *fakeBackend) ChangeEmail(context.Context, string, string, string) error
 	return nil
 }
 
+func (f *fakeBackend) SetSessionReleasePushEndpoint(context.Context, string, string, string, string, string) error {
+	return nil
+}
+
 func (f *fakeBackend) BindSessionDevice(context.Context, string, string, string) error {
 	return nil
 }
@@ -738,6 +742,20 @@ func TestHTMLPagesRenderWithOxwaldDesign(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestReleasePushEndpointRequiresAuthAndExplicitEndpoint(t *testing.T) {
+	h, _ := newTestHandler(t)
+	const path = "/pass/api/v1/sessions/current/device/push"
+	if rec := doJSON(h, http.MethodPut, path, "", map[string]string{"endpoint": ""}); rec.Code != http.StatusUnauthorized {
+		t.Errorf("anonymous update returned %d", rec.Code)
+	}
+	if rec := doJSON(h, http.MethodPut, path, "owner-token", map[string]string{}); rec.Code != http.StatusBadRequest {
+		t.Errorf("missing endpoint returned %d", rec.Code)
+	}
+	if rec := doJSON(h, http.MethodPut, path, "owner-token", map[string]string{"endpoint": ""}); rec.Code != http.StatusNoContent {
+		t.Errorf("explicit removal returned %d", rec.Code)
+	}
 }
 
 func TestAuthAndSessionsJSONAPI(t *testing.T) {

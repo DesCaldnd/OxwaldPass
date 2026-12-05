@@ -29,20 +29,22 @@ type cardKey struct {
 
 // memEcoStore implements NotifyStore, ActivityStore, and ActionStore in memory.
 type memEcoStore struct {
-	mu            sync.Mutex
-	notifications map[uuid.UUID]NotificationRecord
-	ntfyTopics    map[uuid.UUID][]string
-	cards         map[cardKey]ActivityCardRecord
-	rules         map[uuid.UUID]AutomationRuleRecord
-	manifests     []AppManifestRecord
+	mu                       sync.Mutex
+	notifications            map[uuid.UUID]NotificationRecord
+	ntfyTopics               map[uuid.UUID][]string
+	releasePushSubscriptions map[uuid.UUID][]ReleasePushSubscription
+	cards                    map[cardKey]ActivityCardRecord
+	rules                    map[uuid.UUID]AutomationRuleRecord
+	manifests                []AppManifestRecord
 }
 
 func newMemEcoStore() *memEcoStore {
 	return &memEcoStore{
-		notifications: make(map[uuid.UUID]NotificationRecord),
-		ntfyTopics:    make(map[uuid.UUID][]string),
-		cards:         make(map[cardKey]ActivityCardRecord),
-		rules:         make(map[uuid.UUID]AutomationRuleRecord),
+		notifications:            make(map[uuid.UUID]NotificationRecord),
+		ntfyTopics:               make(map[uuid.UUID][]string),
+		releasePushSubscriptions: make(map[uuid.UUID][]ReleasePushSubscription),
+		cards:                    make(map[cardKey]ActivityCardRecord),
+		rules:                    make(map[uuid.UUID]AutomationRuleRecord),
 	}
 }
 
@@ -108,6 +110,12 @@ func (m *memEcoStore) ListUserNtfyTopics(_ context.Context, userID uuid.UUID) ([
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return append([]string(nil), m.ntfyTopics[userID]...), nil
+}
+
+func (m *memEcoStore) ListUserReleasePushSubscriptions(_ context.Context, userID uuid.UUID, _ string) ([]ReleasePushSubscription, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]ReleasePushSubscription(nil), m.releasePushSubscriptions[userID]...), nil
 }
 
 func (m *memEcoStore) UpsertActivityCard(_ context.Context, rec ActivityCardRecord) (ActivityCardRecord, error) {
@@ -199,7 +207,7 @@ type mockNotifyStream struct {
 	ch   chan *ecosystemv1.SubscribeNotificationsResponse
 }
 
-func (s *mockNotifyStream) Context() context.Context { return s.ctx }
+func (s *mockNotifyStream) Context() context.Context     { return s.ctx }
 func (s *mockNotifyStream) SetHeader(metadata.MD) error  { return nil }
 func (s *mockNotifyStream) SendHeader(metadata.MD) error { return nil }
 func (s *mockNotifyStream) SetTrailer(metadata.MD)       {}

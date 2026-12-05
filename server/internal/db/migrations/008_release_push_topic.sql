@@ -1,0 +1,4 @@
+ALTER TABLE sessions
+    ADD COLUMN IF NOT EXISTS release_push_topic TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS release_push_p256dh TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS release_push_auth TEXT NOT NULL DEFAULT '';

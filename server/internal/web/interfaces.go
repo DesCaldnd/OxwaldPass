@@ -328,6 +328,7 @@ type AuthBackend interface {
 
 	ListSessions(ctx context.Context, userID, currentSessionID string) ([]SessionInfo, error)
 	BindSessionDevice(ctx context.Context, userID, sessionID, deviceID string) error
+	SetSessionReleasePushEndpoint(ctx context.Context, userID, sessionID, endpoint, p256dh, auth string) error
 	RevokeSession(ctx context.Context, userID, sessionID string) error
 	RevokeAllSessions(ctx context.Context, userID, exceptSessionID string) error
 

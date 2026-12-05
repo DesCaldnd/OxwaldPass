@@ -16,6 +16,8 @@ class AuthIngress extends StatefulWidget {
     required this.api,
     required this.child,
     this.onShare,
+    this.onOpenUpdates,
+    this.onReleasePushChanged,
     this.ingress = const NativeIngress(),
   });
 
@@ -25,6 +27,8 @@ class AuthIngress extends StatefulWidget {
   final PassApi api;
   final Widget child;
   final Future<void> Function(NativeShare)? onShare;
+  final VoidCallback? onOpenUpdates;
+  final VoidCallback? onReleasePushChanged;
   final NativeIngress ingress;
 
   @override
@@ -133,6 +137,10 @@ class _AuthIngressState extends State<AuthIngress> {
       for (final event in events) {
         if (!mounted) return;
         switch (event) {
+          case NativeOpenUpdates():
+            widget.onOpenUpdates?.call();
+          case NativeReleasePushChanged():
+            widget.onReleasePushChanged?.call();
           case NativeLink(:final uri):
             final oauth = _oauthRequest(uri);
             if (oauth != null) {

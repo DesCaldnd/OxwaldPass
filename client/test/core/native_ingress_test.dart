@@ -18,6 +18,25 @@ void main() {
   });
 
   test(
+    'drains native release pushes without accepting an external link',
+    () async {
+      messenger.setMockMethodCallHandler(
+        channel,
+        (_) async => [
+          {'type': 'openUpdates', 'uri': 'https://other.test/download'},
+          {'type': 'releasePushChanged'},
+          {'type': 'link', 'uri': 'https://other.test/download'},
+        ],
+      );
+
+      final events = await ingress.takeEvents();
+      expect(events, hasLength(2));
+      expect(events.first, isA<NativeOpenUpdates>());
+      expect(events.last, isA<NativeReleasePushChanged>());
+    },
+  );
+
+  test(
     'drains cold-start links, filtered shares and valid desktop SSO',
     () async {
       final responses = <Map<Object?, Object?>>[];
