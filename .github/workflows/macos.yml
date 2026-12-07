@@ -11,8 +11,10 @@ permissions:
 
 jobs:
   installer:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     defaults:
       run:
         shell: bash
@@ -30,6 +32,7 @@ jobs:
         env:
           RELEASE_VERSION: ${{ inputs.release-version }}
         run: |
+          xcodebuild -version
           flutter pub get --enforce-lockfile
           build_args=()
           if [[ -n "$RELEASE_VERSION" ]]; then
@@ -40,6 +43,7 @@ jobs:
         run: |
           app=build/macos/Build/Products/Release/OxwaldPass.app
           test -x "$app/Contents/MacOS/OxwaldPass"
+          lipo -verify_arch arm64 "$app/Contents/MacOS/OxwaldPass"
           staging_dir=$(mktemp -d "$RUNNER_TEMP/oxwald-dmg.XXXXXX")
           trap 'rm -rf "$staging_dir"' EXIT
           artifact_dir="$RUNNER_TEMP/oxwald-artifacts"
