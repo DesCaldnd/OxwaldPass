@@ -43,7 +43,7 @@ jobs:
         run: |
           app=build/macos/Build/Products/Release/OxwaldPass.app
           test -x "$app/Contents/MacOS/OxwaldPass"
-          lipo -verify_arch arm64 "$app/Contents/MacOS/OxwaldPass"
+          lipo "$app/Contents/MacOS/OxwaldPass" -verify_arch arm64
           staging_dir=$(mktemp -d "$RUNNER_TEMP/oxwald-dmg.XXXXXX")
           trap 'rm -rf "$staging_dir"' EXIT
           artifact_dir="$RUNNER_TEMP/oxwald-artifacts"
