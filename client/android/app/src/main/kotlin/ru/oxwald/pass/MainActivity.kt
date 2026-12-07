@@ -87,7 +87,9 @@ open class MainActivity : FlutterActivity() {
         launcher = MethodChannel(messenger, "ru.oxwald.pass/launch").apply {
             setMethodCallHandler { call, result ->
                 val target = call.argument<String>("packageName")
-                    ?.takeIf { it.startsWith("ru.oxwald.") && it != packageName }
+                    ?.takeIf {
+                        it != packageName && (it.startsWith("ru.oxwald.") || it == CompanionApkVerifier.PLAYER_PACKAGE)
+                    }
                 when (call.method) {
                     "isInstalled" -> result.success(
                         target?.let(packageManager::getLaunchIntentForPackage) != null

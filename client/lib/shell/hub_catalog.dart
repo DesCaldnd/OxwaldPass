@@ -5,6 +5,7 @@ import 'package:oxwald_proto/oxwald_proto.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/pass_api.dart';
+import '../core/updates/companion_updater.dart';
 
 typedef CatalogApp = ({AppManifest manifest, bool installed, bool supported});
 
@@ -16,22 +17,25 @@ abstract interface class HubCatalog {
 }
 
 class PassHubCatalog implements HubCatalog {
-  PassHubCatalog(this._api);
+  PassHubCatalog(this._api, {DevicePlatform? platform})
+    : _platform = platform ?? _currentPlatform;
 
   final PassApi _api;
+  final DevicePlatform _platform;
   static const _launchChannel = MethodChannel('ru.oxwald.pass/launch');
   static final _packagePattern = RegExp(r'^ru\.oxwald\.[a-zA-Z0-9._]+$');
   static final _schemePattern = RegExp(r'^oxwald-?[a-z0-9]+(?:-[a-z0-9]+)*$');
   late final _apps = AppsServiceClient(_api.grpcChannel);
   late final _activity = ActivityServiceClient(_api.grpcChannel);
 
-  DevicePlatform get _platform => switch (Platform.operatingSystem) {
-    'android' => DevicePlatform.DEVICE_PLATFORM_ANDROID,
-    'windows' => DevicePlatform.DEVICE_PLATFORM_WINDOWS,
-    'linux' => DevicePlatform.DEVICE_PLATFORM_LINUX,
-    'macos' => DevicePlatform.DEVICE_PLATFORM_MACOS,
-    _ => DevicePlatform.DEVICE_PLATFORM_UNSPECIFIED,
-  };
+  static DevicePlatform get _currentPlatform =>
+      switch (Platform.operatingSystem) {
+        'android' => DevicePlatform.DEVICE_PLATFORM_ANDROID,
+        'windows' => DevicePlatform.DEVICE_PLATFORM_WINDOWS,
+        'linux' => DevicePlatform.DEVICE_PLATFORM_LINUX,
+        'macos' => DevicePlatform.DEVICE_PLATFORM_MACOS,
+        _ => DevicePlatform.DEVICE_PLATFORM_UNSPECIFIED,
+      };
 
   @override
   Future<List<CatalogApp>> listApps() async {
@@ -66,7 +70,9 @@ class PassHubCatalog implements HubCatalog {
 
   Future<bool> _isInstalled(AppManifest app) async {
     try {
-      if (Platform.isAndroid) return await _androidApp('isInstalled', app);
+      if (_platform == DevicePlatform.DEVICE_PLATFORM_ANDROID) {
+        return await _androidApp('isInstalled', app);
+      }
       final uri = _appUri(app);
       return uri != null && await canLaunchUrl(uri);
     } on PlatformException {
@@ -78,7 +84,9 @@ class PassHubCatalog implements HubCatalog {
 
   @override
   Future<bool> openApp(AppManifest app) async {
-    if (Platform.isAndroid) return _androidApp('openApp', app);
+    if (_platform == DevicePlatform.DEVICE_PLATFORM_ANDROID) {
+      return _androidApp('openApp', app);
+    }
     final uri = _appUri(app);
     return uri != null &&
         await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -96,9 +104,9 @@ class PassHubCatalog implements HubCatalog {
         cardUri.hasPort) {
       return false;
     }
-    if (Platform.isAndroid) {
-      final package = app.androidPackage;
-      if (!_packagePattern.hasMatch(package)) return false;
+    if (_platform == DevicePlatform.DEVICE_PLATFORM_ANDROID) {
+      final package = _androidPackage(app);
+      if (package == null) return false;
       return await _launchChannel.invokeMethod<bool>('openUri', {
             'packageName': package,
             'uri': cardUri.toString(),
@@ -109,12 +117,22 @@ class PassHubCatalog implements HubCatalog {
   }
 
   Future<bool> _androidApp(String method, AppManifest app) async {
-    final package = app.androidPackage;
-    if (!_packagePattern.hasMatch(package)) return false;
+    final package = _androidPackage(app);
+    if (package == null) return false;
     return await _launchChannel.invokeMethod<bool>(method, {
           'packageName': package,
         }) ??
         false;
+  }
+
+  static String? _androidPackage(AppManifest app) {
+    final package = app.androidPackage;
+    if (app.appId == playerAppId || package == playerAndroidPackage) {
+      return app.appId == playerAppId && package == playerAndroidPackage
+          ? package
+          : null;
+    }
+    return _packagePattern.hasMatch(package) ? package : null;
   }
 
   static Uri? _appUri(AppManifest app) {

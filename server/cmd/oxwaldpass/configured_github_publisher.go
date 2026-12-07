@@ -9,9 +9,11 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 
 	idv1 "github.com/DesCaldnd/OxwaldApi/go/gen/oxwald/id/v1"
+	"github.com/DesCaldnd/OxwaldPass/server/internal/apps"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -21,6 +23,26 @@ var (
 	githubRepositoryPart = regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$")
 	githubWorkflowPath   = regexp.MustCompile("^\\.github/workflows/[a-zA-Z0-9_-]+\\.ya?ml$")
 )
+
+const playerGitHubAppID = "oxwald.player"
+
+var errPlayerAndroidCatalog = errors.New("OxwaldPlayer must be registered for Android in the ecosystem catalog")
+
+// Check the catalog before Actions publishes an immutable GitHub release.
+func checkPlayerAndroidCatalog(ctx context.Context, getApp func(context.Context, string) (*apps.AppRecord, error)) error {
+	app, err := getApp(ctx, playerGitHubAppID)
+	if errors.Is(err, apps.ErrNotFound) {
+		return errPlayerAndroidCatalog
+	}
+	if err != nil {
+		return err
+	}
+	if app.Tier != idv1.AppTier_APP_TIER_ECOSYSTEM ||
+		!slices.Contains(app.Manifest.GetPlatforms(), idv1.DevicePlatform_DEVICE_PLATFORM_ANDROID) {
+		return errPlayerAndroidCatalog
+	}
+	return nil
+}
 
 type configuredGitHubPublisher struct {
 	appID  string

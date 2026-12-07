@@ -2,15 +2,50 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
+	idv1 "github.com/DesCaldnd/OxwaldApi/go/gen/oxwald/id/v1"
+	"github.com/DesCaldnd/OxwaldPass/server/internal/apps"
 	"github.com/golang-jwt/jwt/v5"
 )
+
+func TestPlayerAndroidCatalogPreflight(t *testing.T) {
+	const ecosystem = idv1.AppTier_APP_TIER_ECOSYSTEM
+	const android = idv1.DevicePlatform_DEVICE_PLATFORM_ANDROID
+	unavailable := errors.New("fixture storage is unavailable")
+	for _, tc := range []struct {
+		name     string
+		tier     idv1.AppTier
+		platform idv1.DevicePlatform
+		getErr   error
+		want     error
+	}{
+		{name: "Android ecosystem app", tier: ecosystem, platform: android},
+		{name: "Android external app", tier: idv1.AppTier_APP_TIER_EXTERNAL, platform: android, want: errPlayerAndroidCatalog},
+		{name: "missing Android", tier: ecosystem, platform: idv1.DevicePlatform_DEVICE_PLATFORM_LINUX, want: errPlayerAndroidCatalog},
+		{name: "registry row missing", getErr: apps.ErrNotFound, want: errPlayerAndroidCatalog},
+		{name: "registry unavailable", getErr: unavailable, want: unavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := checkPlayerAndroidCatalog(t.Context(), func(_ context.Context, appID string) (*apps.AppRecord, error) {
+				if appID != "oxwald.player" {
+					t.Fatalf("unexpected app ID %s", appID)
+				}
+				return &apps.AppRecord{Tier: tc.tier, Manifest: &idv1.AppManifest{Platforms: []idv1.DevicePlatform{tc.platform}}}, tc.getErr
+			})
+			if !errors.Is(got, tc.want) {
+				t.Fatalf("catalog preflight = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
 
 func TestConfiguredGitHubBufferPublisher(t *testing.T) {
 	const policyJSON = `{"oxwald.buffer":{

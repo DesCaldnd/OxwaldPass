@@ -37,11 +37,12 @@ type ibookGitHubRelease struct {
 }
 
 type ibookGitHubPublisher struct {
-	target  *configuredGitHubPublisher
-	keys    *githubActionsKeys
-	client  *http.Client
-	claim   func(context.Context, [32]byte, [32]byte, time.Time) (bool, error)
-	publish func(context.Context, *idv1.AppRelease) (*idv1.AppRelease, error)
+	target       *configuredGitHubPublisher
+	keys         *githubActionsKeys
+	client       *http.Client
+	claim        func(context.Context, [32]byte, [32]byte, time.Time) (bool, error)
+	publish      func(context.Context, *idv1.AppRelease) (*idv1.AppRelease, error)
+	checkCatalog func(context.Context) error
 }
 
 func newIBookGitHubPublisher(pool *pgxpool.Pool, publish func(context.Context, *idv1.AppRelease) (*idv1.AppRelease, error)) *ibookGitHubPublisher {
@@ -131,6 +132,16 @@ func (p *ibookGitHubPublisher) serve(w http.ResponseWriter, r *http.Request) {
 		if !decodeReleaseRequest(body, &proof) || proof.SourceSHA != claims.SHA {
 			http.Error(w, "sourceSha must match the GitHub Actions identity", http.StatusBadRequest)
 			return
+		}
+		if p.checkCatalog != nil {
+			if err := p.checkCatalog(ctx); err != nil {
+				if errors.Is(err, errPlayerAndroidCatalog) {
+					http.Error(w, errPlayerAndroidCatalog.Error(), http.StatusConflict)
+				} else {
+					http.Error(w, "release registry is temporarily unavailable", http.StatusServiceUnavailable)
+				}
+				return
+			}
 		}
 		w.WriteHeader(http.StatusNoContent)
 		return

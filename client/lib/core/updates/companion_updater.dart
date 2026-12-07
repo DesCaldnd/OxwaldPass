@@ -17,6 +17,10 @@ import 'release_updater.dart';
 const ibookAppId = 'oxwald.ibook';
 const bufferAppId = 'oxwald.buffer';
 const foodAppId = 'oxwald.food';
+const playerAppId = 'oxwald.player';
+const playerAndroidPackage = 'com.oxwald.player';
+// Public verification key paired with the protected Player release signer.
+const _playerReleaseKey = 'rjZzltbVaOKzDli/y1r4rJvvlJwqKBnqu9Xch7quc28=';
 // Public verification key paired with the protected Buffer release signer.
 const _bufferReleaseKey = 'flvJmcxn6OPwqae0IEuZ09RVJdJ2Srihfa+EahQNO8M=';
 const _ibookAsset = 'OxwaldIBook-android.apk';
@@ -156,6 +160,16 @@ final class CompanionUpdater {
       close: () => client.close(force: true),
     );
   }
+
+  static CompanionUpdater? playerProduction(PassApi api) => production(
+    api,
+    appId: playerAppId,
+    name: 'OxwaldPlayer',
+    asset: 'OxwaldPlayer-android.apk',
+    repository: 'DesCaldnd/OxwaldPlayer',
+    detachedRsa: false,
+    ed25519PublicKey: _playerReleaseKey,
+  );
 
   static CompanionUpdater? bufferProduction(PassApi api) {
     final (DevicePlatform platform, String asset) = switch (Abi.current()) {
