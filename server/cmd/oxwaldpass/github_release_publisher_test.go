@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -171,6 +172,11 @@ func TestIBookPublisherGitHubIdentityAndRelease(t *testing.T) {
 	assertStatus(call(ibookPublisherPath, sign(standardClaims(), jwt.SigningMethodRS256, key,
 		func(header map[string]any) { header["kid"] = "unrecognized-kid" }), release), 401)
 	assertStatus(call(ibookPublisherVerifyPath, ok, map[string]string{"sourceSha": sourceSHA}), 204)
+	publisher.checkCatalog = func(context.Context) error { return errPlayerAndroidCatalog }
+	assertStatus(call(ibookPublisherVerifyPath, ok, map[string]string{"sourceSha": sourceSHA}), 409)
+	publisher.checkCatalog = func(context.Context) error { return errors.New("fixture storage failure") }
+	assertStatus(call(ibookPublisherVerifyPath, ok, map[string]string{"sourceSha": sourceSHA}), 503)
+	publisher.checkCatalog = nil
 	assertStatus(call(ibookPublisherVerifyPath, ok, map[string]string{"sourceSha": sourceSHA, "appId": "foreign"}), 400)
 	edited := release
 	edited.SourceSHA = strings.Repeat("c", 40)

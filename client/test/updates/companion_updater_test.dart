@@ -47,12 +47,15 @@ void main() {
     authenticSignature = true;
   });
 
-  CompanionUpdater updater({bool food = false}) => CompanionUpdater(
-    appId: food ? foodAppId : ibookAppId,
-    name: food ? 'OxwaldFood' : 'OxwaldIBook',
-    asset: food ? 'OxwaldFood-android.apk' : 'OxwaldIBook-android.apk',
-    repository: food ? 'DesCaldnd/OxwaldFood' : 'DesCaldnd/OxwaldIBook',
-    detachedRsa: !food,
+  CompanionUpdater updater({
+    String appId = ibookAppId,
+    String name = 'OxwaldIBook',
+  }) => CompanionUpdater(
+    appId: appId,
+    name: name,
+    asset: '$name-android.apk',
+    repository: 'DesCaldnd/$name',
+    detachedRsa: appId == ibookAppId,
     verifySignature: (digest, signature) async {
       expect(digest, expectedDigest);
       expect(signature, detached);
@@ -62,7 +65,7 @@ void main() {
     installedBuild: () async => installedBuild,
     check: (request) async {
       checks++;
-      expect(request.installed.single.appId, food ? foodAppId : ibookAppId);
+      expect(request.installed.single.appId, appId);
       expect(
         request.installed.single.currentBuildNumber,
         Int64(installedBuild),
@@ -269,47 +272,52 @@ void main() {
     );
   });
 
-  test('Food uses its exact GitHub APK and inline Ed25519 signature', () async {
-    installedBuild = 7;
-    detached = List.filled(64, 42);
-    release = AppRelease(
-      appId: foodAppId,
-      platform: DevicePlatform.DEVICE_PLATFORM_ANDROID,
-      version: '2.3.4',
-      buildNumber: Int64(8),
-      downloadUrl:
-          'https://github.com/DesCaldnd/OxwaldFood/releases/download/v2.3.4/OxwaldFood-android.apk',
-      sha256: sha256.convert(payload).toString(),
-      signatureEd25519: detached,
-    );
-    final service = updater(food: true);
-    final candidate = (await service.checkForUpdate())!;
-    expect(candidate.installed, isTrue);
-    expect(candidate.version, '2.3.4');
-    await service.install(candidate);
-    expect(downloads, 1);
-    expect(launches, 1);
+  for (final (appId, name) in [
+    (foodAppId, 'OxwaldFood'),
+    (playerAppId, 'OxwaldPlayer'),
+  ]) {
+    test('$name uses its exact GitHub APK and inline Ed25519 signature', () async {
+      installedBuild = 7;
+      detached = List.filled(64, 42);
+      release = AppRelease(
+        appId: appId,
+        platform: DevicePlatform.DEVICE_PLATFORM_ANDROID,
+        version: '2.3.4',
+        buildNumber: Int64(8),
+        downloadUrl:
+            'https://github.com/DesCaldnd/$name/releases/download/v2.3.4/$name-android.apk',
+        sha256: sha256.convert(payload).toString(),
+        signatureEd25519: detached,
+      );
+      final service = updater(appId: appId, name: name);
+      final candidate = (await service.checkForUpdate())!;
+      expect(candidate.installed, isTrue);
+      expect(candidate.version, '2.3.4');
+      await service.install(candidate);
+      expect(downloads, 1);
+      expect(launches, 1);
 
-    release.downloadUrl =
-        'https://github.com/DesCaldnd/OxwaldFood/releases/download/v2.3.4/other.apk';
-    await expectLater(
-      updater(food: true).checkForUpdate(),
-      throwsA(isA<UpdateException>()),
-    );
-    release.downloadUrl =
-        'https://github.com/DesCaldnd/OxwaldFood/releases/download/v2.3.4/OxwaldFood-android.apk';
-    release.signatureEd25519 = List.filled(63, 42);
-    await expectLater(
-      updater(food: true).checkForUpdate(),
-      throwsA(isA<UpdateException>()),
-    );
-    release.signatureEd25519 = detached;
-    authenticSignature = false;
-    await expectLater(
-      updater(food: true).checkForUpdate(),
-      throwsA(isA<UpdateException>()),
-    );
-    expect(downloads, 1);
-    expect(launches, 1);
-  });
+      release.downloadUrl =
+          'https://github.com/DesCaldnd/$name/releases/download/v2.3.4/other.apk';
+      await expectLater(
+        updater(appId: appId, name: name).checkForUpdate(),
+        throwsA(isA<UpdateException>()),
+      );
+      release.downloadUrl =
+          'https://github.com/DesCaldnd/$name/releases/download/v2.3.4/$name-android.apk';
+      release.signatureEd25519 = List.filled(63, 42);
+      await expectLater(
+        updater(appId: appId, name: name).checkForUpdate(),
+        throwsA(isA<UpdateException>()),
+      );
+      release.signatureEd25519 = detached;
+      authenticSignature = false;
+      await expectLater(
+        updater(appId: appId, name: name).checkForUpdate(),
+        throwsA(isA<UpdateException>()),
+      );
+      expect(downloads, 1);
+      expect(launches, 1);
+    });
+  }
 }

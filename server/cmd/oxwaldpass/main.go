@@ -301,6 +301,11 @@ func runServe(ctx context.Context) error {
 	for _, target := range publishers {
 		publisher := newIBookGitHubPublisher(pool, appsSvc.PublishConfiguredGitHubRelease)
 		publisher.target = &target
+		if target.appID == playerGitHubAppID {
+			publisher.checkCatalog = func(ctx context.Context) error {
+				return checkPlayerAndroidCatalog(ctx, appsStore.GetApp)
+			}
+		}
 		publisher.register(httpMux)
 	}
 	if cfg.IssuerURL == publicIssuer {

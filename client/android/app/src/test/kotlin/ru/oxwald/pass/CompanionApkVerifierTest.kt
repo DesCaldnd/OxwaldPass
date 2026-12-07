@@ -22,6 +22,18 @@ class CompanionApkVerifierTest {
     }
 
     @Test
+    fun playerRequiresItsCanonicalPackageAndPinnedSigner() {
+        val target = CompanionApkVerifier.targetFor(CompanionApkVerifier.PLAYER_APP_ID, "ab".repeat(32))!!
+        val sharedSigner = CompanionApkVerifier.targetFor(CompanionApkVerifier.BUFFER_APP_ID, null)!!.certificateSha256
+
+        assertEquals("com.oxwald.player", target.packageName)
+        assertEquals(sharedSigner, target.certificateSha256)
+        assertTrue(CompanionApkVerifier.matchesIdentity("com.oxwald.player", sharedSigner, target))
+        assertFalse(CompanionApkVerifier.matchesIdentity("ru.oxwald.player", sharedSigner, target))
+        assertFalse(CompanionApkVerifier.matchesIdentity("com.oxwald.player", "ab".repeat(32), target))
+    }
+
+    @Test
     fun ibookKeepsItsExistingPackageAndPinnedSigner() {
         val target = CompanionApkVerifier.targetFor(CompanionApkVerifier.IBOOK_APP_ID, null)!!
         val actual = CompanionApkVerifier.certificateSha256(certificate = byteArrayOf(1, 2, 3))

@@ -87,7 +87,12 @@ Future<void> _show(
 }
 
 void main() {
-  for (final appId in ['oxwald.ibook', 'oxwald-pass', 'Oxwald.NewApp']) {
+  for (final appId in [
+    'oxwald.ibook',
+    'oxwald.player',
+    'oxwald-pass',
+    'Oxwald.NewApp',
+  ]) {
     testWidgets(
       'a reserved Android release notice for $appId opens local updates only',
       (tester) async {

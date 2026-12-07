@@ -56,6 +56,7 @@ class _OxwaldPassAppState extends State<OxwaldPassApp> {
       'OXWALD_FOOD_APK_CERT_SHA256',
     ),
   );
+  late final _playerUpdater = CompanionUpdater.playerProduction(_api);
   late final _releasePush = ReleasePush(_api);
   AppLifecycleListener? _lifecycle;
   int _updatesRequest = 0;
@@ -165,6 +166,7 @@ class _OxwaldPassAppState extends State<OxwaldPassApp> {
     _companionUpdater?.close();
     _bufferUpdater?.close();
     _foodUpdater?.close();
+    _playerUpdater?.close();
     _api.close();
     super.dispose();
   }
@@ -228,6 +230,7 @@ class _OxwaldPassAppState extends State<OxwaldPassApp> {
       companionUpdater: _companionUpdater,
       bufferUpdater: _bufferUpdater,
       foodUpdater: _foodUpdater,
+      playerUpdater: _playerUpdater,
       installedVersion: () async => (await PackageInfo.fromPlatform()).version,
       onLogout: _api.logout,
       onOpenDropzone: openDropzone,
@@ -243,7 +246,8 @@ class _OxwaldPassAppState extends State<OxwaldPassApp> {
         openUpdates:
             _companionUpdater == null &&
                 _bufferUpdater == null &&
-                _foodUpdater == null
+                _foodUpdater == null &&
+                _playerUpdater == null
             ? null
             : openUpdates,
       ),

@@ -337,7 +337,16 @@ WHERE s.user_id = $1 AND s.app_id = 'oxwald-pass' AND s.revoked_at IS NULL
     SELECT 1 FROM sessions app_session
     WHERE app_session.user_id = s.user_id AND app_session.app_id = $2
       AND app_session.revoked_at IS NULL AND app_session.sliding_expires_at > NOW()
-      AND (app_session.device_id = d.id OR (app_session.device_id IS NULL AND $2 = 'oxwald.ibook'))
+      AND (
+        app_session.device_id = d.id
+        OR (app_session.device_id IS NULL AND $2 = 'oxwald.ibook')
+        -- Player and Pass use separate Android device keys, including on the same handset.
+        OR ($2 = 'oxwald.player' AND EXISTS (
+          SELECT 1 FROM devices player_device
+          WHERE player_device.id = app_session.device_id AND player_device.user_id = app_session.user_id
+            AND player_device.platform = 'ANDROID' AND player_device.revoked_at IS NULL
+        ))
+      )
   )
 ORDER BY s.release_fcm_token, s.created_at DESC, s.id DESC`, userID, appID)
 	if err != nil {

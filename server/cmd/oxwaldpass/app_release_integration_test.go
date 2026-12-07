@@ -34,7 +34,8 @@ func TestAppReleaseNoticesPostgres(t *testing.T) {
 	plat := idv1.DevicePlatform_DEVICE_PLATFORM_ANDROID
 	const appID = "oxwald.ibook"
 	const otherAppID = "other.app"
-	for _, id := range []string{appID, otherAppID, builtinPassAppID} {
+	const playerAppID = "oxwald.player"
+	for _, id := range []string{appID, otherAppID, playerAppID, builtinPassAppID} {
 		_, err := store.UpsertApp(ctx, apps.AppRecord{AppID: id, Tier: idv1.AppTier_APP_TIER_ECOSYSTEM,
 			Manifest: &idv1.AppManifest{Name: id, Platforms: []idv1.DevicePlatform{plat}},
 		})
@@ -189,6 +190,45 @@ func TestAppReleaseNoticesPostgres(t *testing.T) {
 	insertSession(unbound, otherAppID, nil, true)
 	if got, err := feed.ListUserReleasePushSubscriptions(ctx, unbound, otherAppID); err != nil || len(got) != 0 {
 		t.Fatalf("unbound other-app session must not enable release pushes: %v %v", got, err)
+	}
+	for _, fixture := range []struct {
+		name          string
+		platform      string
+		activeDevice  bool
+		activeSession bool
+		foreignDevice bool
+		want          int
+	}{
+		{name: "active Android Player on a separate device", platform: "ANDROID", activeDevice: true, activeSession: true, want: 1},
+		{name: "no Player session"},
+		{name: "unbound Player", activeSession: true},
+		{name: "Linux Player", platform: "LINUX", activeDevice: true, activeSession: true},
+		{name: "revoked Player device", platform: "ANDROID", activeSession: true},
+		{name: "revoked Player session", platform: "ANDROID", activeDevice: true},
+		{name: "different account's Player device", platform: "ANDROID", activeDevice: true, activeSession: true, foreignDevice: true},
+	} {
+		t.Run(fixture.name, func(t *testing.T) {
+			userID := newUser(false)
+			passDevice := newDevice(userID, "ANDROID", true)
+			setPushTopic(insertSession(userID, builtinPassAppID, passDevice, true), boundTopic)
+			setPushTopic(insertSession(userID, builtinPassAppID, newDevice(userID, "ANDROID", false), true), "upRevokedDevice1")
+			setPushTopic(insertSession(userID, builtinPassAppID, newDevice(userID, "ANDROID", true), false), "upRevokedSess1")
+			var playerDevice any
+			if fixture.platform != "" {
+				owner := userID
+				if fixture.foreignDevice {
+					owner = newUser(false)
+				}
+				playerDevice = newDevice(owner, fixture.platform, fixture.activeDevice)
+			}
+			if fixture.platform != "" || fixture.activeSession {
+				insertSession(userID, playerAppID, playerDevice, fixture.activeSession)
+			}
+			got, err := feed.ListUserReleasePushSubscriptions(ctx, userID, playerAppID)
+			if err != nil || len(got) != fixture.want || (len(got) == 1 && got[0].Token != boundTopic) {
+				t.Fatalf("expected %d Player release subscription(s), got %v (%v)", fixture.want, got, err)
+			}
+		})
 	}
 	for _, userID := range []uuid.UUID{first, second, unbound, delayed} {
 		notices, err := feed.ListNotificationsSince(ctx, userID, time.Now().Add(-time.Hour), nil)

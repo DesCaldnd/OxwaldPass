@@ -98,7 +98,7 @@
         <package android:name="ru.oxwald.food" />
         <package android:name="ru.oxwald.oxwaldibook" />
         <package android:name="ru.oxwald.link" />
-        <package android:name="ru.oxwald.player" />
+        <package android:name="com.oxwald.player" />
         <package android:name="ru.oxwald.torrent" />
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>

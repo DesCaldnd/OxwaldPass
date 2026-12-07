@@ -105,6 +105,7 @@ class UpdateCenter extends StatelessWidget {
     this.companion,
     this.buffer,
     this.food,
+    this.player,
     this.refreshRequest = 0,
   });
 
@@ -114,6 +115,7 @@ class UpdateCenter extends StatelessWidget {
   final CompanionUpdater? companion;
   final CompanionUpdater? buffer;
   final CompanionUpdater? food;
+  final CompanionUpdater? player;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -157,6 +159,7 @@ class UpdateCenter extends StatelessWidget {
                 companion,
                 buffer,
                 food,
+                player,
               ].whereType<CompanionUpdater>()) ...[
                 const SizedBox(height: OxwaldSpacing.s16),
                 _CompanionUpdatePanel(

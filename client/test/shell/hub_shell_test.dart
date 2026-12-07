@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oxwald_design/oxwald_design.dart';
 import 'package:oxwald_pass/core/pass_api.dart';
+import 'package:oxwald_pass/core/updates/companion_updater.dart';
 import 'package:oxwald_pass/core/updates/release_updater.dart';
 import 'package:oxwald_pass/shell/hub_catalog.dart';
 import 'package:oxwald_pass/shell/hub_shell.dart';
@@ -87,6 +88,7 @@ Future<void> _render(
   bool hasUpdate = true,
   bool owner = false,
   int updatesRequest = 0,
+  CompanionUpdater? playerUpdater,
   Map<HubDestination, WidgetBuilder> screens = const {},
 }) async {
   tester.view.devicePixelRatio = 1;
@@ -110,6 +112,7 @@ Future<void> _render(
         onLogout: () async {},
         screens: screens,
         updatesRequest: updatesRequest,
+        playerUpdater: playerUpdater,
       ),
     ),
   );
@@ -117,6 +120,43 @@ Future<void> _render(
 }
 
 void main() {
+  testWidgets('a Player release notice can open its update panel', (
+    tester,
+  ) async {
+    final requests = <CheckUpdatesRequest>[];
+    final player = CompanionUpdater(
+      appId: playerAppId,
+      name: 'OxwaldPlayer',
+      asset: 'OxwaldPlayer-android.apk',
+      repository: 'DesCaldnd/OxwaldPlayer',
+      detachedRsa: false,
+      verifySignature: (_, _) async => false,
+      sessionId: () => '1',
+      installedBuild: () async => 4111,
+      check: (request) async {
+        requests.add(request);
+        return CheckUpdatesResponse();
+      },
+      download: (_) async => throw StateError('Unexpected download'),
+      temporaryDirectory: () async => throw StateError('Unexpected download'),
+      launchInstaller: (_, _, _) async => throw StateError('Unexpected launch'),
+    );
+    await _render(
+      tester,
+      size: const Size(390, 844),
+      catalog: _CatalogFixture(),
+      hasUpdate: false,
+      updatesRequest: 1,
+      playerUpdater: player,
+    );
+    expect(find.text('Центр обновлений'), findsOneWidget);
+    expect(find.text('OxwaldPlayer'), findsOneWidget);
+    expect(find.text('Новых релизов OxwaldPlayer нет.'), findsOneWidget);
+    expect(requests, hasLength(1));
+    expect(requests.single.installed.single.appId, playerAppId);
+    expect(requests.single.installed.single.currentBuildNumber.toInt(), 4111);
+  });
+
   testWidgets(
     'notification opens Center at launch and again in a running hub',
     (tester) async {

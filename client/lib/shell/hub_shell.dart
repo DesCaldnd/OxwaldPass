@@ -42,6 +42,7 @@ class HubShell extends StatefulWidget {
     this.companionUpdater,
     this.bufferUpdater,
     this.foodUpdater,
+    this.playerUpdater,
     this.feedBuilder,
     this.profileBuilder,
     this.onApproveSignIn,
@@ -58,6 +59,7 @@ class HubShell extends StatefulWidget {
   final CompanionUpdater? companionUpdater;
   final CompanionUpdater? bufferUpdater;
   final CompanionUpdater? foodUpdater;
+  final CompanionUpdater? playerUpdater;
   final Widget Function(BuildContext, VoidCallback openUpdates)? feedBuilder;
   final Widget Function(
     BuildContext,
@@ -199,6 +201,7 @@ class _HubShellState extends State<HubShell> {
                 companion: widget.companionUpdater,
                 buffer: widget.bufferUpdater,
                 food: widget.foodUpdater,
+                player: widget.playerUpdater,
               )
             : switch (selected) {
                 HubDestination.home => HubHome(
@@ -208,6 +211,7 @@ class _HubShellState extends State<HubShell> {
                     if (widget.companionUpdater != null) ibookAppId,
                     if (widget.bufferUpdater != null) bufferAppId,
                     if (widget.foodUpdater != null) foodAppId,
+                    if (widget.playerUpdater != null) playerAppId,
                   },
                   updateBanner: ListenableBuilder(
                     listenable: _updates,

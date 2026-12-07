@@ -86,16 +86,19 @@ internal class CompanionApkVerifier(private val packages: PackageManager) {
         const val IBOOK_APP_ID = "oxwald.ibook"
         const val BUFFER_APP_ID = "oxwald.buffer"
         const val FOOD_APP_ID = "oxwald.food"
+        const val PLAYER_APP_ID = "oxwald.player"
         const val IBOOK_PACKAGE = "ru.oxwald.oxwaldibook"
         const val BUFFER_PACKAGE = "ru.oxwald.buffer"
         const val FOOD_PACKAGE = "ru.oxwald.food"
-        private const val BUFFER_CERTIFICATE = "66a3c263bc295c3194204e1917f9c8c25b22580fa791e97932d190f248cee87e"
+        const val PLAYER_PACKAGE = "com.oxwald.player"
+        private const val OXWALD_CERTIFICATE = "66a3c263bc295c3194204e1917f9c8c25b22580fa791e97932d190f248cee87e"
         private const val IBOOK_CERTIFICATE = "99167af34c5994925f657e7578d4be859fd19d31c14defcb516e99bc3b002f30"
         private val certificatePattern = Regex("[0-9a-f]{64}")
 
         internal fun targetFor(appId: String?, certificateSha256: String?): CompanionAndroidTarget? = when (appId) {
             IBOOK_APP_ID -> CompanionAndroidTarget(IBOOK_APP_ID, IBOOK_PACKAGE, IBOOK_CERTIFICATE)
-            BUFFER_APP_ID -> CompanionAndroidTarget(BUFFER_APP_ID, BUFFER_PACKAGE, BUFFER_CERTIFICATE)
+            BUFFER_APP_ID -> CompanionAndroidTarget(BUFFER_APP_ID, BUFFER_PACKAGE, OXWALD_CERTIFICATE)
+            PLAYER_APP_ID -> CompanionAndroidTarget(PLAYER_APP_ID, PLAYER_PACKAGE, OXWALD_CERTIFICATE)
             FOOD_APP_ID -> certificateSha256
                 ?.takeIf { certificatePattern.matches(it) }
                 ?.let { CompanionAndroidTarget(FOOD_APP_ID, FOOD_PACKAGE, it) }
