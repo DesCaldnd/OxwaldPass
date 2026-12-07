@@ -269,11 +269,7 @@ class SsoActivity : MainActivity() {
     private var requestCaller: String? = null
 
     private fun isTrustedCaller(caller: String): Boolean {
-        val appId = when (caller) {
-            CompanionApkVerifier.IBOOK_PACKAGE -> CompanionApkVerifier.IBOOK_APP_ID
-            CompanionApkVerifier.BUFFER_PACKAGE -> CompanionApkVerifier.BUFFER_APP_ID
-            else -> null
-        }
+        val appId = CompanionApkVerifier.nativeSsoAppId(caller)
         if (appId != null) {
             return try {
                 CompanionApkVerifier(packageManager).installedBuild(appId) > 0
@@ -309,10 +305,11 @@ class SsoActivity : MainActivity() {
         }
         val fromIBook = caller == CompanionApkVerifier.IBOOK_PACKAGE
         val fromBuffer = caller == CompanionApkVerifier.BUFFER_PACKAGE
-        if (fromIBook != (clientId == IBOOK_CLIENT) || fromBuffer != (clientId == BUFFER_CLIENT) ||
+        val fromPlayer = caller == CompanionApkVerifier.PLAYER_PACKAGE
+        if (!CompanionApkVerifier.acceptsNativeSsoAppId(caller, clientId) ||
             fromIBook && (!IBOOK_STATE.matches(state) || scopes.size != LOGIN_SCOPES.size ||
                 scopes.toSet() != LOGIN_SCOPES) ||
-            fromBuffer && (!BUFFER_STATE.matches(state) || !scopes.containsAll(LOGIN_SCOPES) ||
+            (fromBuffer || fromPlayer) && (!BUFFER_STATE.matches(state) || !scopes.containsAll(LOGIN_SCOPES) ||
                 scopes.distinct().size != scopes.size)
         ) {
             finish()
@@ -354,9 +351,7 @@ class SsoActivity : MainActivity() {
     }
 
     private companion object {
-        const val IBOOK_CLIENT = "oxwald.ibook"
         val IBOOK_STATE = Regex("[A-Za-z0-9_-]{32}")
-        const val BUFFER_CLIENT = "oxwald.buffer"
         val BUFFER_STATE = Regex("[A-Za-z0-9_-]{22,128}")
         val LOGIN_SCOPES = setOf("openid", "profile", "email")
     }

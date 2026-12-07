@@ -95,6 +95,17 @@ internal class CompanionApkVerifier(private val packages: PackageManager) {
         private const val IBOOK_CERTIFICATE = "99167af34c5994925f657e7578d4be859fd19d31c14defcb516e99bc3b002f30"
         private val certificatePattern = Regex("[0-9a-f]{64}")
 
+        private val nativeSsoClients = mapOf(
+            IBOOK_PACKAGE to IBOOK_APP_ID,
+            BUFFER_PACKAGE to BUFFER_APP_ID,
+            PLAYER_PACKAGE to PLAYER_APP_ID,
+        )
+
+        internal fun nativeSsoAppId(packageName: String): String? = nativeSsoClients[packageName]
+
+        internal fun acceptsNativeSsoAppId(packageName: String, appId: String): Boolean =
+            nativeSsoAppId(packageName)?.let { it == appId } ?: (appId !in nativeSsoClients.values)
+
         internal fun targetFor(appId: String?, certificateSha256: String?): CompanionAndroidTarget? = when (appId) {
             IBOOK_APP_ID -> CompanionAndroidTarget(IBOOK_APP_ID, IBOOK_PACKAGE, IBOOK_CERTIFICATE)
             BUFFER_APP_ID -> CompanionAndroidTarget(BUFFER_APP_ID, BUFFER_PACKAGE, OXWALD_CERTIFICATE)

@@ -34,6 +34,19 @@ class CompanionApkVerifierTest {
     }
 
     @Test
+    fun nativeSsoRequiresPlayerAppIdFromTheExactPlayerPackage() {
+        assertEquals("oxwald.player", CompanionApkVerifier.nativeSsoAppId("com.oxwald.player"))
+        assertNull(CompanionApkVerifier.nativeSsoAppId("ru.oxwald.player"))
+        assertTrue(CompanionApkVerifier.acceptsNativeSsoAppId("com.oxwald.player", "oxwald.player"))
+        assertFalse(CompanionApkVerifier.acceptsNativeSsoAppId("ru.oxwald.player", "oxwald.player"))
+        assertFalse(CompanionApkVerifier.acceptsNativeSsoAppId("com.oxwald.player", "oxwald.buffer"))
+        assertFalse(CompanionApkVerifier.acceptsNativeSsoAppId("ru.oxwald.buffer", "oxwald.player"))
+        assertTrue(CompanionApkVerifier.acceptsNativeSsoAppId("ru.oxwald.buffer", "oxwald.buffer"))
+        assertTrue(CompanionApkVerifier.acceptsNativeSsoAppId("ru.oxwald.oxwaldibook", "oxwald.ibook"))
+        assertTrue(CompanionApkVerifier.acceptsNativeSsoAppId("ru.oxwald.other", "oxwald.other"))
+    }
+
+    @Test
     fun ibookKeepsItsExistingPackageAndPinnedSigner() {
         val target = CompanionApkVerifier.targetFor(CompanionApkVerifier.IBOOK_APP_ID, null)!!
         val actual = CompanionApkVerifier.certificateSha256(certificate = byteArrayOf(1, 2, 3))
