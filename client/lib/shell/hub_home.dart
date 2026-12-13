@@ -66,6 +66,7 @@ class _HubHomeState extends State<HubHome> with WidgetsBindingObserver {
       // Report both platform errors and missing launch handlers in the hub.
     }
     if (!opened && mounted) {
+      setState(_load);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Не удалось открыть приложение.')),
       );

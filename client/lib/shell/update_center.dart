@@ -162,7 +162,7 @@ class UpdateCenter extends StatelessWidget {
                 player,
               ].whereType<CompanionUpdater>()) ...[
                 const SizedBox(height: OxwaldSpacing.s16),
-                _CompanionUpdatePanel(
+                CompanionUpdatePanel(
                   key: ValueKey(updater.name),
                   updater: updater,
                   refreshRequest: refreshRequest,
@@ -176,8 +176,8 @@ class UpdateCenter extends StatelessWidget {
   );
 }
 
-class _CompanionUpdatePanel extends StatefulWidget {
-  const _CompanionUpdatePanel({
+class CompanionUpdatePanel extends StatefulWidget {
+  const CompanionUpdatePanel({
     super.key,
     required this.updater,
     required this.refreshRequest,
@@ -188,10 +188,10 @@ class _CompanionUpdatePanel extends StatefulWidget {
   final CompanionUpdater updater;
 
   @override
-  State<_CompanionUpdatePanel> createState() => _CompanionUpdatePanelState();
+  State<CompanionUpdatePanel> createState() => CompanionUpdatePanelState();
 }
 
-class _CompanionUpdatePanelState extends State<_CompanionUpdatePanel>
+class CompanionUpdatePanelState extends State<CompanionUpdatePanel>
     with WidgetsBindingObserver {
   CompanionUpdate? _update;
   String? _message;
@@ -208,7 +208,7 @@ class _CompanionUpdatePanelState extends State<_CompanionUpdatePanel>
   }
 
   @override
-  void didUpdateWidget(covariant _CompanionUpdatePanel oldWidget) {
+  void didUpdateWidget(covariant CompanionUpdatePanel oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.refreshRequest != oldWidget.refreshRequest) unawaited(_check());
   }
@@ -267,7 +267,9 @@ class _CompanionUpdatePanelState extends State<_CompanionUpdatePanel>
     try {
       await widget.updater.install(update);
       installerOpened = true;
-      message = widget.updater.opensArchive
+      message = widget.updater.opensDiskImage
+          ? 'Перетащите OxwaldBuffer в «Программы». При обновлении сначала завершите OxwaldBuffer и подтвердите замену. Вернитесь на главную для запуска.'
+          : widget.updater.opensArchive
           ? 'Подпись и SHA-256 проверены. Распакуйте архив и замените установленное приложение.'
           : 'Подпись и SHA-256 проверены. Завершите установку в системном окне.';
     } on UpdateException catch (error) {
@@ -279,7 +281,7 @@ class _CompanionUpdatePanelState extends State<_CompanionUpdatePanel>
           'Разрешите установку из OxwaldPass в Android и нажмите «Продолжить установку».',
         'untrusted_companion' =>
           'Пакет, версия или подпись APK ${widget.updater.name} не совпадают.',
-        _ => 'Не удалось открыть установщик Android.',
+        _ => 'Не удалось открыть установщик.',
       };
     } on Exception {
       message = 'Не удалось загрузить обновление ${widget.updater.name}.';

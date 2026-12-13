@@ -85,6 +85,10 @@ func parseConfiguredGitHubPublishers(raw, issuer string) ([]configuredGitHubPubl
 			len(cfg.Assets) == 0 {
 			return nil, fmt.Errorf("invalid GitHub publisher policy for %s", appID)
 		}
+		// Migrate the original Buffer ConfigMap without changing publisher identity.
+		if appID == "oxwald.buffer" && cfg.Repository == "DesCaldnd/OxwaldBuffer" && cfg.Assets["MACOS"] == "OxwaldBuffer-macos-arm64.zip" {
+			cfg.Assets["MACOS"] = "OxwaldBuffer-macos-arm64.dmg"
+		}
 		for platform, asset := range cfg.Assets {
 			if configuredGitHubPlatform(platform) == idv1.DevicePlatform_DEVICE_PLATFORM_UNSPECIFIED || !githubRepositoryPart.MatchString(asset) {
 				return nil, fmt.Errorf("invalid GitHub publisher asset for %s/%s", appID, platform)

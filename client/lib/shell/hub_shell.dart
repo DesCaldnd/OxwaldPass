@@ -213,20 +213,30 @@ class _HubShellState extends State<HubShell> {
                     if (widget.foodUpdater != null) foodAppId,
                     if (widget.playerUpdater != null) playerAppId,
                   },
-                  updateBanner: ListenableBuilder(
-                    listenable: _updates,
-                    builder: (context, _) {
-                      final update = _updates.available;
-                      return update == null
-                          ? const SizedBox.shrink()
-                          : OxwaldUpdateBanner(
-                              version: update.version,
-                              message:
-                                  'Доступно обновление OxwaldPass ${update.version}',
-                              actionLabel: 'Открыть',
-                              onUpdate: _openUpdates,
-                            );
-                    },
+                  updateBanner: Column(
+                    children: [
+                      if (widget.bufferUpdater case final updater?
+                          when updater.opensDiskImage)
+                        CompanionUpdatePanel(
+                          updater: updater,
+                          refreshRequest: widget.updatesRequest,
+                        ),
+                      ListenableBuilder(
+                        listenable: _updates,
+                        builder: (context, _) {
+                          final update = _updates.available;
+                          return update == null
+                              ? const SizedBox.shrink()
+                              : OxwaldUpdateBanner(
+                                  version: update.version,
+                                  message:
+                                      'Доступно обновление OxwaldPass ${update.version}',
+                                  actionLabel: 'Открыть',
+                                  onUpdate: _openUpdates,
+                                );
+                        },
+                      ),
+                    ],
                   ),
                   quickActions: [
                     if (widget.onOpenDropzone case final openDropzone?)

@@ -186,7 +186,7 @@ final class CompanionUpdater {
       ),
       Abi.macosArm64 => (
         DevicePlatform.DEVICE_PLATFORM_MACOS,
-        'OxwaldBuffer-macos-arm64.zip',
+        'OxwaldBuffer-macos-arm64.dmg',
       ),
       _ => (DevicePlatform.DEVICE_PLATFORM_UNSPECIFIED, ''),
     };
@@ -205,7 +205,7 @@ final class CompanionUpdater {
       repository: 'DesCaldnd/OxwaldBuffer',
       platform: platform,
       detachedRsa: false,
-      opensArchive: Platform.isLinux || Platform.isMacOS,
+      opensArchive: Platform.isLinux,
       verifySignature: (digest, signature) => cryptography.Ed25519().verify(
         digest,
         signature: cryptography.Signature(signature, publicKey: publicKey),
@@ -280,11 +280,11 @@ final class CompanionUpdater {
         'version': version,
       });
     } else if (Platform.isMacOS) {
-      final opened = await _updates.invokeMethod<bool>('openBufferArchive', {
+      final opened = await _updates.invokeMethod<bool>('openBufferDiskImage', {
         'path': asset.path,
       });
       if (opened != true) {
-        throw const UpdateException('Не удалось открыть архив OxwaldBuffer.');
+        throw const UpdateException('Не удалось открыть DMG OxwaldBuffer.');
       }
     } else if (Platform.isWindows) {
       await Process.start(
@@ -309,6 +309,7 @@ final class CompanionUpdater {
   final DevicePlatform _platform;
   final bool _detachedRsa;
   final bool opensArchive;
+  bool get opensDiskImage => _platform == DevicePlatform.DEVICE_PLATFORM_MACOS;
   final Future<bool> Function(Uint8List, Uint8List) _verifySignature;
   final String? Function() _sessionId;
   final Future<int> Function() _installedBuild;

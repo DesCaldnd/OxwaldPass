@@ -51,13 +51,16 @@ func TestConfiguredGitHubBufferPublisher(t *testing.T) {
 	const policyJSON = `{"oxwald.buffer":{
 		"repository":"DesCaldnd/OxwaldBuffer","repository_id":"1390430831","owner_id":"77827817",
 		"branch":"main","environment":"pass-release","workflow":".github/workflows/release.yml",
-		"runner":"github-hosted","assets":{"WINDOWS":"OxwaldBuffer-windows-x64.exe"}
+		"runner":"github-hosted","assets":{"WINDOWS":"OxwaldBuffer-windows-x64.exe","MACOS":"OxwaldBuffer-macos-arm64.zip"}
 	}}`
 	targets, err := parseConfiguredGitHubPublishers(policyJSON, "https://oxwald.ru/pass")
 	if err != nil || len(targets) != 1 {
 		t.Fatalf("parse publisher policy: %+v: %v", targets, err)
 	}
 	target := targets[0]
+	if target.assets["MACOS"] != "OxwaldBuffer-macos-arm64.dmg" {
+		t.Fatal("legacy Buffer publisher did not migrate to DMG")
+	}
 	const sourceSHA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	const url = "https://github.com/DesCaldnd/OxwaldBuffer/releases/download/v1.2.3/OxwaldBuffer-windows-x64.exe"
 	release := configuredGitHubRelease{

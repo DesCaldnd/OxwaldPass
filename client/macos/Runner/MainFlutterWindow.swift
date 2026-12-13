@@ -2,6 +2,29 @@ import Cocoa
 import CoreServices
 import FlutterMacOS
 
+// Launch Services also indexes build trees, mounted disk images and deleted copies.
+// Read Info.plist afresh so replacing an app while Pass is running updates its build.
+struct InstalledBuffer {
+  let url: URL
+  let build: Int
+
+  static func find(in directory: URL = URL(fileURLWithPath: "/Applications")) -> InstalledBuffer? {
+    let url = directory.resolvingSymlinksInPath().appendingPathComponent("OxwaldBuffer.app", isDirectory: true)
+    let executable = url.appendingPathComponent("Contents/MacOS/OxwaldBuffer")
+    guard url.resolvingSymlinksInPath().path == url.path,
+      executable.resolvingSymlinksInPath().path == executable.path,
+      FileManager.default.isExecutableFile(atPath: executable.path),
+      (try? executable.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+      let data = try? Data(contentsOf: url.appendingPathComponent("Contents/Info.plist")),
+      let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+      info["CFBundleIdentifier"] as? String == "ru.oxwald.buffer",
+      info["CFBundleExecutable"] as? String == "OxwaldBuffer",
+      let version = info["CFBundleVersion"] as? String, let build = Int(version), build > 0
+    else { return nil }
+    return InstalledBuffer(url: url, build: build)
+  }
+}
+
 class MainFlutterWindow: NSWindow {
   private var ssoBroker: BufferSsoBroker?
   override func awakeFromNib() {
@@ -24,12 +47,24 @@ class MainFlutterWindow: NSWindow {
       switch call.method {
       case "openDiskImage":
         result(Self.openUpdate(path: args?["path"], buffer: false))
-      case "openBufferArchive":
+      case "openBufferDiskImage":
         result(Self.openUpdate(path: args?["path"], buffer: true))
       case "bufferBuildNumber":
-        let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "ru.oxwald.buffer")
-        let build = app.flatMap { Bundle(url: $0)?.object(forInfoDictionaryKey: "CFBundleVersion") as? String }
-        result(build.flatMap(Int.init) ?? 0)
+        result(InstalledBuffer.find()?.build ?? 0)
+      case "openBuffer":
+        guard let app = InstalledBuffer.find() else { result(false); return }
+        let completion: (NSRunningApplication?, Error?) -> Void = { running, error in
+          DispatchQueue.main.async { result(running != nil && error == nil) }
+        }
+        let config = NSWorkspace.OpenConfiguration()
+        if let raw = args?["uri"] {
+          guard let uri = URL(string: raw), uri.scheme == "oxwald-buffer" else {
+            result(false); return
+          }
+          NSWorkspace.shared.open([uri], withApplicationAt: app.url, configuration: config, completionHandler: completion)
+        } else {
+          NSWorkspace.shared.openApplication(at: app.url, configuration: config, completionHandler: completion)
+        }
       default:
         result(FlutterMethodNotImplemented)
       }
@@ -39,7 +74,7 @@ class MainFlutterWindow: NSWindow {
   }
 
   private static func openUpdate(path: String?, buffer: Bool) -> Bool {
-    let asset = buffer ? "OxwaldBuffer-macos-arm64.zip" : "OxwaldPass-macos.dmg"
+    let asset = buffer ? "OxwaldBuffer-macos-arm64.dmg" : "OxwaldPass-macos.dmg"
     let repository = buffer ? "OxwaldBuffer" : "OxwaldPass"
     guard let path, let bundleIdentifier = Bundle.main.bundleIdentifier,
       let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
@@ -82,10 +117,6 @@ class MainFlutterWindow: NSWindow {
       return false
     }
 
-    if buffer {
-      NSWorkspace.shared.activateFileViewerSelecting([image])
-      return true
-    }
     return NSWorkspace.shared.open(image)
   }
 }
@@ -120,7 +151,15 @@ private class BufferSsoBroker: NSObject, FlutterAppLifecycleDelegate {
 
   func handleOpen(_ urls: [URL]) -> Bool {
     var handled = false
-    for url in urls where url.scheme == "oxwald-pass" && url.host == "sso" {
+    for url in urls where url.scheme == "oxwald-pass" {
+      if url.host == "invite" || url.host == "register" {
+        guard events.count < 16, url.absoluteString.utf8.count <= 4096 else { continue }
+        events.append(["type": "link", "uri": url.absoluteString])
+        channel.invokeMethod("eventsAvailable", arguments: nil)
+        handled = true
+        continue
+      }
+      guard url.host == "sso" else { continue }
       handled = true
       enqueue(url)
     }
@@ -175,7 +214,7 @@ private class BufferSsoBroker: NSObject, FlutterAppLifecycleDelegate {
   private func complete(arguments: Any?, result: @escaping FlutterResult) {
     guard let arguments = arguments as? [String: Any], let state = arguments["state"] as? String,
       let received = pending.removeValue(forKey: state), Date().timeIntervalSince(received) < lifetime,
-      let buffer = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "ru.oxwald.buffer")
+      let buffer = InstalledBuffer.find()?.url
     else {
       result(false)
       return
