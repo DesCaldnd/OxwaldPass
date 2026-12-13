@@ -72,6 +72,11 @@ func ParseReleaseTrust(raw string) (ReleaseTrust, error) {
 				!validReleaseTemplate(source.DownloadURL) {
 				return nil, fmt.Errorf("APP_RELEASE_TRUST_JSON contains an invalid release source for %s/%s", appID, platform)
 			}
+			// Keep the pinned key and repository when upgrading existing installations.
+			const bufferBase = "https://github.com/DesCaldnd/OxwaldBuffer/releases/download/v{version}/OxwaldBuffer-macos-arm64."
+			if appID == "oxwald.buffer" && platform == "MACOS" && source.DownloadURL == bufferBase+"zip" {
+				source.DownloadURL = bufferBase + "dmg"
+			}
 			entry := trustedReleaseSource{downloadURL: source.DownloadURL}
 			if appID == ibookReleaseAppID {
 				key := parseReleaseRSAKey(source.RSAKey)

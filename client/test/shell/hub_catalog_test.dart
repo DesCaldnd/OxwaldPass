@@ -29,6 +29,56 @@ class _Apps extends AppsServiceBase {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('macOS Buffer discovery and launch use the installed bundle', () async {
+    final service = _Apps();
+    final server = Server.create(services: [service]);
+    await server.serve(address: InternetAddress.loopbackIPv4, port: 0);
+    addTearDown(server.shutdown);
+    final api = PassApi(
+      issuer: Uri.parse('http://127.0.0.1:${server.port}/pass'),
+    );
+    addTearDown(api.close);
+    api.session.value = PassSession(
+      accessToken: 'access',
+      refreshToken: 'refresh',
+      expiresAt: DateTime.now().add(const Duration(minutes: 5)),
+      sessionId: 'session',
+      user: {'id': 'user'},
+    );
+    final catalog = PassHubCatalog(
+      api,
+      platform: DevicePlatform.DEVICE_PLATFORM_MACOS,
+    );
+    final app = AppManifest(
+      appId: 'oxwald.buffer',
+      uriScheme: 'oxwald-buffer',
+      platforms: [DevicePlatform.DEVICE_PLATFORM_MACOS],
+    );
+    service.manifests.add(app);
+    const channel = MethodChannel('ru.oxwald.pass/updates');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var build = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case 'bufferBuildNumber':
+          return build;
+        case 'openBuffer':
+          return build > 0;
+        default:
+          fail(call.method);
+      }
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    expect((await catalog.listApps()).single.installed, isFalse);
+    build = 11;
+    expect((await catalog.listApps()).single.installed, isTrue);
+    expect(await catalog.openApp(app), isTrue);
+    build = 0;
+    expect(await catalog.openApp(app), isFalse);
+    expect((await catalog.listApps()).single.installed, isFalse);
+  });
+
   test('Android detects and opens the canonical Player package', () async {
     final service = _Apps();
     final server = Server.create(services: [service]);

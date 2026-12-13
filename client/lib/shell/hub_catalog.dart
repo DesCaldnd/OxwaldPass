@@ -68,10 +68,18 @@ class PassHubCatalog implements HubCatalog {
     return response.cards;
   }
 
+  static const _updates = MethodChannel('ru.oxwald.pass/updates');
+  bool _macBuffer(AppManifest app) =>
+      _platform == DevicePlatform.DEVICE_PLATFORM_MACOS &&
+      app.appId == bufferAppId;
+
   Future<bool> _isInstalled(AppManifest app) async {
     try {
       if (_platform == DevicePlatform.DEVICE_PLATFORM_ANDROID) {
         return await _androidApp('isInstalled', app);
+      }
+      if (_macBuffer(app)) {
+        return (await _updates.invokeMethod<int>('bufferBuildNumber') ?? 0) > 0;
       }
       final uri = _appUri(app);
       return uri != null && await canLaunchUrl(uri);
@@ -86,6 +94,9 @@ class PassHubCatalog implements HubCatalog {
   Future<bool> openApp(AppManifest app) async {
     if (_platform == DevicePlatform.DEVICE_PLATFORM_ANDROID) {
       return _androidApp('openApp', app);
+    }
+    if (_macBuffer(app)) {
+      return await _updates.invokeMethod<bool>('openBuffer') ?? false;
     }
     final uri = _appUri(app);
     return uri != null &&
@@ -109,6 +120,12 @@ class PassHubCatalog implements HubCatalog {
       if (package == null) return false;
       return await _launchChannel.invokeMethod<bool>('openUri', {
             'packageName': package,
+            'uri': cardUri.toString(),
+          }) ??
+          false;
+    }
+    if (_macBuffer(app)) {
+      return await _updates.invokeMethod<bool>('openBuffer', {
             'uri': cardUri.toString(),
           }) ??
           false;

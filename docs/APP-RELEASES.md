@@ -140,7 +140,7 @@ UTF-8 `oxwald-device-binding-v1\n<SID>\n<APP_ID>\n<DEVICE_ID>` без после
       "ANDROID": "OxwaldBuffer-android.apk",
       "WINDOWS": "OxwaldBuffer-windows-x64.exe",
       "LINUX": "OxwaldBuffer-linux-x64.tar.gz",
-      "MACOS": "OxwaldBuffer-macos-arm64.zip"
+      "MACOS": "OxwaldBuffer-macos-arm64.dmg"
     }
   }
 }
@@ -166,7 +166,7 @@ UTF-8 `oxwald-device-binding-v1\n<SID>\n<APP_ID>\n<DEVICE_ID>` без после
     },
     "MACOS": {
       "ed25519_public_key": "flvJmcxn6OPwqae0IEuZ09RVJdJ2Srihfa+EahQNO8M=",
-      "download_url": "https://github.com/DesCaldnd/OxwaldBuffer/releases/download/v{version}/OxwaldBuffer-macos-arm64.zip"
+      "download_url": "https://github.com/DesCaldnd/OxwaldBuffer/releases/download/v{version}/OxwaldBuffer-macos-arm64.dmg"
     }
   }
 }
