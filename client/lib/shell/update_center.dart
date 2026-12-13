@@ -73,6 +73,9 @@ class UpdateController extends ChangeNotifier {
     } on PlatformException catch (failure) {
       awaitingInstallPermission = failure.code == 'install_permission_required';
       error = switch (failure.code) {
+        'save_cancelled' => 'Сохранение образа отменено.',
+        'save_failed' =>
+          'Не удалось сохранить DMG. Выберите новое имя или скачайте образ с GitHub.',
         'install_permission_required' =>
           'Разрешите установку из OxwaldPass в настройках Android, затем нажмите «Продолжить установку».',
         _ => 'Не удалось открыть установщик. Попробуйте ещё раз.',
@@ -277,6 +280,9 @@ class CompanionUpdatePanelState extends State<CompanionUpdatePanel>
     } on PlatformException catch (error) {
       needsPermission = error.code == 'install_permission_required';
       message = switch (error.code) {
+        'save_cancelled' => 'Сохранение образа отменено.',
+        'save_failed' =>
+          'Не удалось сохранить DMG. Выберите новое имя или скачайте образ с GitHub.',
         'install_permission_required' =>
           'Разрешите установку из OxwaldPass в Android и нажмите «Продолжить установку».',
         'untrusted_companion' =>
@@ -304,6 +310,17 @@ class CompanionUpdatePanelState extends State<CompanionUpdatePanel>
         Text(widget.updater.name, style: context.oxText.titleMedium),
         if (_update case final update?) ...[
           Text('Версия ${update.version}', style: context.oxText.caption),
+          if (widget.updater.opensDiskImage)
+            TextButton(
+              onPressed: () => launchUrl(
+                Uri.https(
+                  'github.com',
+                  '/DesCaldnd/OxwaldBuffer/releases/download/v${update.version}/OxwaldBuffer-macos-arm64.dmg',
+                ),
+                mode: LaunchMode.externalApplication,
+              ),
+              child: const Text('Скачать DMG через браузер'),
+            ),
           if (update.notes.trim().isNotEmpty)
             Text(
               update.notes.trim(),

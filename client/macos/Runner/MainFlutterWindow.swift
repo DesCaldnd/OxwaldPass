@@ -1,5 +1,6 @@
 import Cocoa
 import CoreServices
+import UniformTypeIdentifiers
 import FlutterMacOS
 
 // Launch Services also indexes build trees, mounted disk images and deleted copies.
@@ -42,13 +43,14 @@ class MainFlutterWindow: NSWindow {
       name: "ru.oxwald.pass/updates",
       binaryMessenger: flutterViewController.engine.binaryMessenger
     )
-    updates.setMethodCallHandler { call, result in
+    updates.setMethodCallHandler { [weak self] call, result in
+      guard let self else { result(false); return }
       let args = call.arguments as? [String: String]
       switch call.method {
       case "openDiskImage":
-        result(Self.openUpdate(path: args?["path"], buffer: false))
+        self.saveUpdate(path: args?["path"], buffer: false, result: result)
       case "openBufferDiskImage":
-        result(Self.openUpdate(path: args?["path"], buffer: true))
+        self.saveUpdate(path: args?["path"], buffer: true, result: result)
       case "bufferBuildNumber":
         result(InstalledBuffer.find()?.build ?? 0)
       case "openBuffer":
@@ -73,54 +75,72 @@ class MainFlutterWindow: NSWindow {
     super.awakeFromNib()
   }
 
-  private static func openUpdate(path: String?, buffer: Bool) -> Bool {
+  // Refuse the sandbox "created without user consent" quarantine state.
+  // Never remove or rewrite flags to work around an installation denial.
+  private static func hasDownloadConsent(_ url: URL) -> Bool {
+    var bytes = [UInt8](repeating: 0, count: 4096)
+    let size = bytes.withUnsafeMutableBytes { raw in
+      getxattr(url.path, "com.apple.quarantine", raw.baseAddress, raw.count, 0, XATTR_NOFOLLOW)
+    }
+    guard size > 0,
+      let field = String(decoding: bytes.prefix(size), as: UTF8.self).split(separator: ";").first,
+      let flags = UInt32(field, radix: 16) else { return false }
+    return flags & 0x04 == 0
+  }
+
+  // A disk image created in our sandbox cache is not an installable download.
+  // Ask the user for a destination and write fresh bytes, never copy cache metadata.
+  private func saveUpdate(path: String?, buffer: Bool, result: @escaping FlutterResult) {
     let asset = buffer ? "OxwaldBuffer-macos-arm64.dmg" : "OxwaldPass-macos.dmg"
     let repository = buffer ? "OxwaldBuffer" : "OxwaldPass"
     guard let path, let bundleIdentifier = Bundle.main.bundleIdentifier,
       let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
-    else {
-      return false
-    }
-    // path_provider uses a bundle-specific subdirectory on macOS.
+    else { result(false); return }
     let directory = caches.appendingPathComponent(bundleIdentifier)
       .appendingPathComponent("updates").resolvingSymlinksInPath()
-    var image = URL(fileURLWithPath: path).resolvingSymlinksInPath()
-    guard image.path.hasPrefix(directory.path + "/"),
-      image.lastPathComponent == asset
-    else {
-      return false
-    }
+    let source = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+    guard source.path.hasPrefix(directory.path + "/"), source.lastPathComponent == asset,
+      (try? source.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+    else { result(false); return }
 
-    do {
-      let resources = try image.resourceValues(forKeys: [.isRegularFileKey, .quarantinePropertiesKey])
-      guard resources.isRegularFile == true else {
-        return false
+    let panel = NSSavePanel()
+    panel.allowedContentTypes = [.diskImage]
+    panel.nameFieldStringValue = asset
+    panel.message = "Сохраните проверенный образ " + repository + " для установки."
+    panel.beginSheetModal(for: self) { response in
+      guard response == .OK, var destination = panel.url else {
+        result(FlutterError(code: "save_cancelled", message: nil, details: nil))
+        return
       }
-      if resources.quarantineProperties?.isEmpty != false {
-        var quarantine = URLResourceValues()
-        quarantine.quarantineProperties = [
+      guard destination.pathExtension.lowercased() == "dmg",
+        destination.resolvingSymlinksInPath() != source
+      else { result(false); return }
+      do {
+        let data = try Data(contentsOf: source, options: .mappedIfSafe)
+        // Do not replace a prior download or follow a pre-existing symbolic link.
+        try data.write(to: destination, options: .withoutOverwriting)
+        var metadata = URLResourceValues()
+        metadata.quarantineProperties = [
           kLSQuarantineTypeKey as String: kLSQuarantineTypeWebDownload,
           kLSQuarantineAgentNameKey as String: "OxwaldPass",
           kLSQuarantineOriginURLKey as String: URL(
             string: "https://github.com/DesCaldnd/\(repository)/releases"
           )!,
         ]
-        try image.setResourceValues(quarantine)
-        image.removeCachedResourceValue(forKey: .quarantinePropertiesKey)
-        guard try image.resourceValues(forKeys: [.quarantinePropertiesKey])
-          .quarantineProperties?.isEmpty == false
-        else {
-          return false
-        }
+        try destination.setResourceValues(metadata)
+        destination.removeCachedResourceValue(forKey: .quarantinePropertiesKey)
+        guard try destination.resourceValues(forKeys: [.quarantinePropertiesKey])
+          .quarantineProperties?.isEmpty == false,
+          Self.hasDownloadConsent(destination),
+          try Data(contentsOf: destination, options: .mappedIfSafe) == data
+        else { result(false); return }
+        result(NSWorkspace.shared.open(destination))
+      } catch {
+        result(FlutterError(code: "save_failed", message: nil, details: nil))
       }
-    } catch {
-      return false
     }
-
-    return NSWorkspace.shared.open(image)
   }
 }
-
 
 private class BufferSsoBroker: NSObject, FlutterAppLifecycleDelegate {
   private let channel: FlutterMethodChannel
